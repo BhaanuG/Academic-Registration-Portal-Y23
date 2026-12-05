@@ -149,7 +149,7 @@
 
 .clickable-cell {
   cursor: pointer;
-  padding: 0.875rem 1.25rem;
+  padding: 0.55rem 1.25rem;
 }
 
 .student-profile-cell {
@@ -159,8 +159,8 @@
 }
 
 .student-avatar-badge {
-  width: 36px;
-  height: 36px;
+  width: 32px;
+  height: 32px;
   border-radius: var(--radius-full);
   background: #fefce8;
   border: 1px solid #fde68a;
