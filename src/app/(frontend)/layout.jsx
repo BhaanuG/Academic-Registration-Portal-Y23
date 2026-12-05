@@ -27,9 +27,7 @@ const googleAnalyticsId = sanitizeHtmlAttribute(
 )
 
 export const metadata = {
-  metadataBase: new URL(
-    process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000",
-  ),
+  metadataBase: new URL("https://y23cse2registrations.klef.me"),
   title,
   description,
   robots:

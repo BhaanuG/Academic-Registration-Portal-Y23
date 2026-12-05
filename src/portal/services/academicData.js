@@ -1,327 +1,208 @@
-export const buckets = [
-  {
-    id: "C0",
-    short: "SDC",
-    title: "Skill Development Course",
-    subjects: [
-      {
-        code: "24SDCS03",
-        name: "SOA Programming and Microservices",
-        credits: 2,
-        ltps: [1, 0, 0, 2],
-        components: ["L", "S"],
-        description: "Service-oriented architecture, API design, and deployable microservices.",
-      },
-      {
-        code: "24SDCS08",
-        name: "Cloud Native Development",
-        credits: 2,
-        ltps: [1, 0, 0, 2],
-        components: ["L", "S"],
-        description: "Containers, cloud deployment patterns, and observable services.",
-        prerequisite: "Object-oriented programming",
-      },
-    ],
-  },
-  {
-    id: "C1",
-    short: "PCC-1",
-    title: "Professional Core Course 1",
-    subjects: [
-      {
-        code: "24CS3105",
-        name: "Information Assurance and Security",
-        credits: 4,
-        ltps: [3, 1, 0, 0],
-        components: ["L", "T"],
-        description: "Security models, cryptography fundamentals, and risk management.",
-      },
-      {
-        code: "24CS3110",
-        name: "Computer Networks",
-        credits: 4,
-        ltps: [3, 0, 2, 0],
-        components: ["L", "P"],
-        description: "Layered network models, routing, transport, and network programming.",
-      },
-    ],
-  },
-  {
-    id: "C2",
-    short: "PCC-2",
-    title: "Professional Core Course 2",
-    subjects: [
-      {
-        code: "24CI3201",
-        name: "Adaptive Software Engineering",
-        credits: 4,
-        ltps: [3, 0, 2, 0],
-        components: ["L", "P"],
-        description: "Architecture, evolution, testing, and delivery of adaptive systems.",
-        prerequisite: "Software Engineering",
-      },
-      {
-        code: "24CS3212",
-        name: "Distributed Systems",
-        credits: 4,
-        ltps: [3, 0, 2, 0],
-        components: ["L", "P"],
-        description: "Coordination, replication, fault tolerance, and distributed data.",
-      },
-    ],
-  },
-  {
-    id: "C3",
-    short: "PE-1",
-    title: "Professional Elective 1",
-    subjects: [
-      {
-        code: "24GM1301",
-        name: "Principles of Deep Neural Computation",
-        credits: 4,
-        ltps: [3, 0, 2, 0],
-        components: ["L", "P"],
-        description: "Neural architectures, optimization, representation learning, and evaluation.",
-        prerequisite: "Linear algebra and Python",
-      },
-      {
-        code: "24CS3270",
-        name: "Applied Natural Language Processing",
-        credits: 4,
-        ltps: [3, 0, 2, 0],
-        components: ["L", "P"],
-        description: "Language models, sequence learning, retrieval, and NLP evaluation.",
-      },
-    ],
-  },
-  {
-    id: "C4",
-    short: "FCC",
-    title: "Foundation / Core Choice",
-    subjects: [
-      {
-        code: "24CS2255F",
-        name: "Advanced Data Structures",
-        credits: 3,
-        ltps: [2, 0, 2, 0],
-        components: ["L", "P"],
-        description: "Advanced trees, graphs, probabilistic structures, and complexity.",
-      },
-      {
-        code: "24CS2227F",
-        name: "Data Analytics and Visualization",
-        credits: 3,
-        ltps: [2, 0, 2, 0],
-        components: ["L", "P"],
-        description: "Analytical workflows and clear visual communication of data.",
-      },
-      {
-        code: "24CS2250F",
-        name: "Human Computer Interaction",
-        credits: 3,
-        ltps: [2, 1, 0, 0],
-        components: ["L", "T"],
-        description: "Human-centered design, prototyping, and usability evaluation.",
-      },
-    ],
-  },
-  {
-    id: "C5",
-    short: "BSC",
-    title: "Basic Science Course",
-    subjects: [
-      {
-        code: "24AD3107",
-        name: "Data Science",
-        credits: 4,
-        ltps: [3, 0, 2, 0],
-        components: ["L", "P"],
-        description: "Data preparation, inference, modeling, and reproducible analysis.",
-      },
-      {
-        code: "24MA3102",
-        name: "Computational Statistics",
-        credits: 4,
-        ltps: [3, 1, 0, 0],
-        components: ["L", "T"],
-        description: "Statistical estimation, simulation, and computational methods.",
-      },
-    ],
-  },
-  {
-    id: "C6",
-    short: "HFC",
-    title: "Humanities and Flexible Choice",
-    subjects: [
-      {
-        code: "24AD3105",
-        name: "Deep Learning",
-        credits: 4,
-        ltps: [3, 0, 2, 0],
-        components: ["L", "P"],
-        description: "Modern deep networks, training strategies, and responsible deployment.",
-      },
-      {
-        code: "24HS3124",
-        name: "Technology, Society and Ethics",
-        credits: 4,
-        ltps: [3, 1, 0, 0],
-        components: ["L", "T"],
-        description: "Ethical reasoning for computing and its social consequences.",
-      },
-    ],
-  },
-];
-export const faculty = [
-  {
-    id: "KLEF1027",
-    name: "Dr. Meera Iyer",
-    designation: "Professor",
-    department: "Computer Science & Engineering",
-    subjects: ["Distributed Systems", "Adaptive Software Engineering"],
-    components: ["L", "T"],
-    allocation: "S52 · Lecture",
-  },
-  {
-    id: "KLEF1184",
-    name: "Dr. Arvind Rao",
-    designation: "Associate Professor",
-    department: "Computer Science & Engineering",
-    subjects: ["Information Assurance and Security", "Computer Networks"],
-    components: ["L", "P"],
-    allocation: "S52 · Lecture / S52-A · Practical",
-  },
-  {
-    id: "KLEF1271",
-    name: "Dr. Nandita Bose",
-    designation: "Associate Professor",
-    department: "Computer Science & Engineering",
-    subjects: ["Principles of Deep Neural Computation", "Deep Learning"],
-    components: ["L", "P"],
-    allocation: "S52 · Lecture / S52-B · Practical",
-  },
-  {
-    id: "KLEF1390",
-    name: "Prof. Vivek Menon",
-    designation: "Assistant Professor",
-    department: "Computer Science & Engineering",
-    subjects: ["Advanced Data Structures", "Data Science"],
-    components: ["L", "P"],
-    allocation: "S52-C · Practical",
-  },
-  {
-    id: "KLEF1438",
-    name: "Dr. Kavya Reddy",
-    designation: "Assistant Professor",
-    department: "Computer Science & Engineering",
-    subjects: ["Human Computer Interaction", "SOA Programming and Microservices"],
-    components: ["L", "T", "S"],
-    allocation: "S52 · Tutorial / Skill",
-  },
-  {
-    id: "KLEF1512",
-    name: "Prof. Farhan Ali",
-    designation: "Assistant Professor",
-    department: "Computer Science & Engineering",
-    subjects: ["Cloud Native Development", "Distributed Systems"],
-    components: ["L", "P", "S"],
-    allocation: "S52-B · Practical / Skill",
-  },
-  {
-    id: "KLEF1633",
-    name: "Dr. S. Ananya",
-    designation: "Professor",
-    department: "Artificial Intelligence & Data Science",
-    subjects: ["Data Science", "Deep Learning"],
-    components: ["L", "P"],
-    allocation: "S52 · Lecture",
-  },
-  {
-    id: "KLEF1724",
-    name: "Prof. Rahul Dev",
-    designation: "Assistant Professor",
-    department: "Artificial Intelligence & Data Science",
-    subjects: ["Applied Natural Language Processing", "Deep Learning"],
-    components: ["L", "P"],
-    allocation: "S52-A · Practical",
-  },
-  {
-    id: "KLEF1806",
-    name: "Dr. Leena Mathew",
-    designation: "Associate Professor",
-    department: "Mathematics",
-    subjects: ["Computational Statistics", "Data Science"],
-    components: ["L", "T"],
-    allocation: "S52 · Lecture / Tutorial",
-  },
-  {
-    id: "KLEF1941",
-    name: "Prof. Gautham Sen",
-    designation: "Assistant Professor",
-    department: "Computer Science & Engineering",
-    subjects: ["Data Analytics and Visualization", "Advanced Data Structures"],
-    components: ["P"],
-    allocation: "S52-B · Practical",
-  },
-  {
-    id: "KLEF2055",
-    name: "Dr. Priya Nair",
-    designation: "Associate Professor",
-    department: "Humanities & Social Sciences",
-    subjects: ["Technology, Society and Ethics"],
-    components: ["L", "T"],
-    allocation: "S52 · Lecture / Tutorial",
-  },
-  {
-    id: "KLEF2148",
-    name: "Prof. Kiran Kumar",
-    designation: "Assistant Professor",
-    department: "Computer Science & Engineering",
-    subjects: ["SOA Programming and Microservices", "Cloud Native Development"],
-    components: ["S", "P"],
-    allocation: "S52 · Skill / S52-C · Practical",
-  },
-];
+// Academic data (courses, lecturers, section allocations) is stored in MongoDB and hydrated after sign-in.
+export let buckets = [];
+export let faculty = [];
+export let allocations = [];
+
+export function hydrateAcademicData({ buckets: nextBuckets, faculty: nextFaculty, allocations: nextAllocations } = {}) {
+  if (Array.isArray(nextBuckets)) buckets = nextBuckets;
+  if (Array.isArray(nextFaculty)) faculty = nextFaculty;
+  if (Array.isArray(nextAllocations)) allocations = nextAllocations;
+}
+
 export const componentNames = {
   L: "Lecture",
   T: "Tutorial",
   P: "Practical",
   S: "Skill",
 };
+
 export const initialSelections = {};
-export function getSubSectionFaculty(subjectCode, secNum, subLetter, component) {
-  const pool = faculty.filter((person) => person.components.includes(component));
-  if (!pool.length) return null;
-  const num = parseInt(secNum, 10) || 1;
-  const subIdx = subLetter.toUpperCase().charCodeAt(0) - 65; // A=0, B=1, C=2
-  const baseOffset = (num * 3 + Math.floor(num / 2)) % pool.length;
-  const index = (baseOffset + (subIdx >= 0 ? subIdx : 0)) % pool.length;
-  return pool[index];
+
+/**
+ * Returns faculty options for a specific subject, component, cluster, and optional section filter.
+ * Strictly sorted by Section Number in ascending order.
+ * Displays Section Number, Faculty Name, and Emp ID.
+ */
+export function getFacultyOptionsForSubject(subjectCode, component = "L", cluster = null, sectionFilter = null) {
+  if (!subjectCode) return [];
+  const normalizedCluster = cluster === "Cluster 1" || cluster === "C1" ? "Cluster-1" :
+                            cluster === "Cluster 2" || cluster === "C2" ? "Cluster-2" : cluster;
+
+  // Normalize sectionFilter if passed as string (e.g. "S21-S25" or "S-21") or array
+  let allowedSectionNumbers = null;
+  if (sectionFilter) {
+    if (Array.isArray(sectionFilter)) {
+      allowedSectionNumbers = new Set(sectionFilter.map(s => parseInt(String(s).replace(/\D/g, ''), 10)).filter(Boolean));
+    } else if (typeof sectionFilter === 'string' && sectionFilter !== 'NA') {
+      const clean = sectionFilter.replace(/S-?/gi, '').trim();
+      if (clean.includes('-')) {
+        const parts = clean.split('-').map(p => parseInt(p.trim(), 10));
+        if (!isNaN(parts[0]) && !isNaN(parts[1])) {
+          allowedSectionNumbers = new Set();
+          for (let i = parts[0]; i <= parts[1]; i++) allowedSectionNumbers.add(i);
+        }
+      } else {
+        const num = parseInt(clean, 10);
+        if (!isNaN(num)) allowedSectionNumbers = new Set([num]);
+      }
+    }
+  }
+
+  // 1. Check exact course + component + cluster + sectionFilter
+  let matched = allocations.filter(a => {
+    const codeMatch = a.course_code === subjectCode || a.course_code.trim() === subjectCode.trim();
+    const compMatch = !component || a.component === component;
+    const clusterMatch = !normalizedCluster || a.cluster_id === normalizedCluster || a.cluster_id === 'NA' || !a.cluster_id;
+    const sectionMatch = !allowedSectionNumbers || allowedSectionNumbers.has(a.section_number);
+    return codeMatch && compMatch && clusterMatch && sectionMatch;
+  });
+
+  // 2. If no match with sectionFilter, check course + component + cluster without sectionFilter (using true allocated section)
+  if (matched.length === 0 && allowedSectionNumbers) {
+    matched = allocations.filter(a => {
+      const codeMatch = a.course_code === subjectCode || a.course_code.trim() === subjectCode.trim();
+      const compMatch = !component || a.component === component;
+      const clusterMatch = !normalizedCluster || a.cluster_id === normalizedCluster || a.cluster_id === 'NA' || !a.cluster_id;
+      return codeMatch && compMatch && clusterMatch;
+    });
+  }
+
+  // 3. If still no direct cluster matches, check across all clusters for this subject and component (respecting sectionFilter if given)
+  if (matched.length === 0) {
+    matched = allocations.filter(a => {
+      const codeMatch = a.course_code === subjectCode || a.course_code.trim() === subjectCode.trim();
+      const compMatch = !component || a.component === component;
+      const sectionMatch = !allowedSectionNumbers || allowedSectionNumbers.has(a.section_number);
+      return codeMatch && compMatch && sectionMatch;
+    });
+  }
+
+  // 4. If still no matches with sectionFilter across clusters, check across all clusters without sectionFilter
+  if (matched.length === 0 && allowedSectionNumbers) {
+    matched = allocations.filter(a => {
+      const codeMatch = a.course_code === subjectCode || a.course_code.trim() === subjectCode.trim();
+      const compMatch = !component || a.component === component;
+      return codeMatch && compMatch;
+    });
+  }
+
+  // If still no matches (e.g. subjects without pre-allocated faculty in workbook), generate deterministic section offerings from qualified faculty
+  if (matched.length === 0) {
+    let hash = 0;
+    for (let i = 0; i < subjectCode.length; i++) {
+      hash = ((hash << 5) - hash) + subjectCode.charCodeAt(i);
+    }
+    hash = Math.abs(hash);
+
+    const qualifiedFaculty = faculty.filter(f => !component || f.components.includes(component));
+    const pool = qualifiedFaculty.length > 0 ? qualifiedFaculty : faculty;
+    const baseSecOffset = normalizedCluster === "Cluster-1" ? 1 : 51;
+
+    const syntheticAllocations = [];
+    const count = Math.min(8, pool.length);
+    for (let i = 0; i < count; i++) {
+      const fac = pool[(hash + i * 17) % pool.length];
+      const secNum = baseSecOffset + i;
+      syntheticAllocations.push({
+        faculty_id: fac.id,
+        faculty_name: fac.name,
+        section_id: `S-${secNum}`,
+        section_number: secNum,
+        component: component || "L",
+        designation: fac.designation || "Assistant Professor",
+        department: fac.department || "Computer Science & Engineering",
+      });
+    }
+    matched = syntheticAllocations;
+  }
+
+  // Sort by section_number ascending, then faculty name
+  matched.sort((a, b) => (a.section_number - b.section_number) || a.faculty_name.localeCompare(b.faculty_name));
+
+  // Deduplicate by faculty_id + section_id + component
+  const seen = new Set();
+  const result = [];
+  for (const m of matched) {
+    const key = `${m.faculty_id}-${m.section_id}-${m.component}`;
+    if (!seen.has(key)) {
+      seen.add(key);
+      result.push({
+        id: m.faculty_id,
+        emp_id: m.faculty_id,
+        name: m.faculty_name,
+        section_id: m.section_id,
+        section_number: m.section_number,
+        component: m.component,
+        designation: m.designation,
+        department: m.department,
+        displayLabel: `${m.section_id} • ${m.faculty_name} (Emp ID: ${m.faculty_id})`,
+      });
+    }
+  }
+
+  return result;
 }
 
 export function sectionFor(subjectCode, facultyId, component, cluster = "Cluster 2") {
-  const assigned = faculty.find(
-    (person) =>
-      person.id === facultyId &&
-      person.components.includes(component) &&
-      person.subjects.some((subject) => subject === subjectCode || subject),
+  if (!facultyId) return "";
+  const normalizedCluster = cluster === "Cluster 1" || cluster === "C1" ? "Cluster-1" :
+                            cluster === "Cluster 2" || cluster === "C2" ? "Cluster-2" : cluster;
+
+  const match = allocations.find(a => 
+    a.faculty_id === facultyId &&
+    (!subjectCode || a.course_code === subjectCode || a.course_code.trim() === subjectCode.trim()) &&
+    (!component || a.component === component) &&
+    (!normalizedCluster || a.cluster_id === normalizedCluster || a.cluster_id === 'NA')
   );
-  if (assigned?.section) {
-    const base = sectionBase(assigned.section);
-    if (component === "L") return `S - ${base}`;
-    const suffix = assigned.section.match(/([ABC])$/i)?.[1]?.toUpperCase();
-    if (suffix) return `S - ${base}${suffix}`;
-    const seed = `${facultyId}${component}`.split("").reduce((total, character) => total + character.charCodeAt(0), 0);
-    return `S - ${base}${["A", "B", "C"][seed % 3]}`;
+
+  if (match) {
+    return match.section_id;
   }
-  const seed = `${subjectCode}${facultyId}${component}`
-    .split("")
-    .reduce((total, character) => total + character.charCodeAt(0), 0);
-  const baseNum = (cluster === "Cluster 1" ? 1 : 51) + (seed % 14);
-  if (component !== "L") return `S - ${baseNum}${["A", "B", "C"][seed % 3]}`;
-  return `S - ${baseNum}`;
+
+  // Fallback match by facultyId and component
+  const fallback = allocations.find(a => a.faculty_id === facultyId && (!component || a.component === component));
+  if (fallback) return fallback.section_id;
+
+  return "S-1";
 }
 
 export function sectionBase(section = "") {
   return String(section).match(/\d+/)?.[0] || "";
+}
+
+/**
+ * Returns allocated faculty members for a given section in a sub-component.
+ * If letter A, B, C is passed, returns the corresponding allocated faculty member.
+ */
+export function getSubSectionFaculty(subjectCode, secNum, subLetter, component = "S") {
+  if (!secNum) return null;
+  const cleanSec = parseInt(String(secNum).replace(/\D/g, ''), 10);
+  const targetSecId = `S-${cleanSec}`;
+
+  // Find real allocated faculty in this section and component
+  const pool = allocations.filter(a => 
+    (!subjectCode || a.course_code === subjectCode || a.course_code.trim() === subjectCode.trim()) &&
+    a.section_number === cleanSec &&
+    (!component || a.component === component)
+  );
+
+  const subIdx = subLetter ? subLetter.toUpperCase().charCodeAt(0) - 65 : 0; // A=0, B=1, C=2
+  if (pool.length > 0) {
+    const matchedAlloc = pool[subIdx % pool.length];
+    return {
+      id: matchedAlloc.faculty_id,
+      emp_id: matchedAlloc.faculty_id,
+      name: matchedAlloc.faculty_name,
+      section_id: matchedAlloc.section_id,
+      designation: matchedAlloc.designation,
+      department: matchedAlloc.department,
+    };
+  }
+
+  // Fallback to general faculty pool
+  const qualified = faculty.filter(f => !component || f.components.includes(component));
+  const fallbackPool = qualified.length > 0 ? qualified : faculty;
+  const baseOffset = (cleanSec * 3 + Math.floor(cleanSec / 2)) % fallbackPool.length;
+  const index = (baseOffset + (subIdx >= 0 ? subIdx : 0)) % fallbackPool.length;
+  return fallbackPool[index];
 }

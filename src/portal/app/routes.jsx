@@ -1,8 +1,7 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { Navigate, Route, Routes, useNavigate, useParams, useLocation } from "react-router";
 import PortalShell from "../components/layout/PortalShell";
 import { useAuth } from "../hooks/useAuth";
-import { useSubjects } from "../hooks/useSubjects";
 import AcademicOverview from "../pages/AcademicOverview";
 import ClusterSelection from "../pages/ClusterSelection";
 import Developer from "../pages/Developer";
@@ -11,14 +10,13 @@ import FacultyPreferences from "../pages/FacultyPreferences";
 import Login from "../pages/Login";
 import MyPreferences from "../pages/MyPreferences";
 import MyProfile from "../pages/MyProfile";
-import ResetPassword from "../pages/ResetPassword";
 import SubjectSelection from "../pages/SubjectSelection";
 import Admin from "../pages/Admin";
 import RegistrationGuidelinesModal from "../components/academic/RegistrationGuidelinesModal";
-import { loadPreferences, savePreferences, fetchRemotePreferences } from "../services/preferenceService";
-import { buckets, faculty, initialSelections } from "../services/academicData";
-import { getStudentCluster, saveLastRoute, saveStudentCluster } from "../services/studentService";
-import { portalPath, segmentPages, slugify } from "../utils/routes";
+import { buckets } from "../services/academicData";
+import { getRegistration, getSaveError, subscribeToSaveError, updateRegistration } from "../services/registrationService";
+import { findStudentById, getStudentCluster } from "../services/studentData";
+import { HOME, portalPath, segmentPages } from "../utils/routes";
 
 function PortalRoute() {
   const navigate = useNavigate();
@@ -26,7 +24,7 @@ function PortalRoute() {
   const params = useParams();
 
   const studentId = params.studentId || "";
-  const studentName = params.studentName || "";
+  let studentName = params.studentName || "";
 
   // Determine active bucket and course from deep URL params if present
   const urlBucketNum = params.bucketNum || "";
@@ -43,67 +41,19 @@ function PortalRoute() {
   }
 
   const page = segmentPages[pageName] || "overview";
-  const { studentId: authenticatedStudent, signOut } = useAuth();
-  const { selections, setSelections } = useSubjects(studentId);
-  const [preferences, setPreferences] = useState(() => loadPreferences(studentId));
-  const [cluster, setCluster] = useState(() => getStudentCluster(studentId));
-  const [dataVersion, setDataVersion] = useState(0);
-  const [showGuidelines, setShowGuidelines] = useState(false);
+  const { studentId: authenticatedStudent, signOut, showGuidelines, dismissGuidelines } = useAuth();
+  const studentRecord = useMemo(() => findStudentById(studentId), [studentId]);
+  if (studentRecord?.name) studentName = studentRecord.name;
+  const [selections, setSelections] = useState(() => getRegistration(studentId).selections);
+  const [preferences, setPreferences] = useState(() => getRegistration(studentId).preferences);
+  const saveError = useSyncExternalStore(subscribeToSaveError, getSaveError);
+  // Fixed by the student's specialization; not something they can change.
+  const cluster = getStudentCluster(studentId);
 
-  // Check if student has agreed to registration guidelines for this sign in session
+  // Everything the student chooses, and the page they are on, is autosaved to the server.
   useEffect(() => {
-    if (!studentId) {
-      setShowGuidelines(false);
-      return;
-    }
-    try {
-      const agreedKey = `guidelines_session_agreed_${studentId}`;
-      const hasAgreed = sessionStorage.getItem(agreedKey);
-      if (!hasAgreed) {
-        setShowGuidelines(true);
-      } else {
-        setShowGuidelines(false);
-      }
-    } catch {
-      setShowGuidelines(true);
-    }
-  }, [studentId]);
-
-  const handleAgreeGuidelines = () => {
-    try {
-      sessionStorage.setItem(`guidelines_session_agreed_${studentId}`, 'true');
-    } catch {}
-    setShowGuidelines(false);
-    setPage("overview");
-  };
-
-  // Synchronize preferences from local storage and remote database
-  useEffect(() => {
-    setPreferences(loadPreferences(studentId));
-    setCluster(getStudentCluster(studentId));
-
-    if (studentId) {
-      fetchRemotePreferences(studentId).then((remotePrefs) => {
-        if (remotePrefs && Object.keys(remotePrefs).length > 0) {
-          setPreferences((prev) => ({
-            ...prev,
-            ...remotePrefs,
-          }));
-        }
-      });
-    }
-  }, [studentId]);
-
-  useEffect(() => {
-    savePreferences(studentId, preferences);
-  }, [preferences, studentId]);
-
-  // Persist current exact URL route as last visited route for refresh & re-login preservation
-  useEffect(() => {
-    if (authenticatedStudent === studentId) {
-      saveLastRoute(window.location.pathname);
-    }
-  }, [authenticatedStudent, location.pathname, studentId]);
+    updateRegistration(studentId, { selections, preferences, lastRoute: location.pathname });
+  }, [studentId, selections, preferences, location.pathname]);
 
   const setPage = (nextPage) => {
     if (nextPage === "subjects") {
@@ -167,10 +117,6 @@ function PortalRoute() {
         <ClusterSelection
           studentId={studentId}
           cluster={cluster}
-          setCluster={(nextCluster) => {
-            setCluster(nextCluster);
-            saveStudentCluster(studentId, nextCluster);
-          }}
           goTo={setPage}
         />
       );
@@ -194,12 +140,12 @@ function PortalRoute() {
           selections={selections}
           prefs={preferences}
           setPrefs={setPreferences}
-          cluster={cluster || "Cluster 2"}
+          cluster={cluster}
           activeBucketId={activeBucketFromUrl}
           onBucketChange={handlePreferencesBucketChange}
         />
       );
-    if (page === "directory") return <FacultyDirectory cluster={cluster || "Cluster 2"} studentId={studentId} selections={selections} />;
+    if (page === "directory") return <FacultyDirectory cluster={cluster} studentId={studentId} selections={selections} />;
     if (page === "my-preference")
       return (
         <MyPreferences
@@ -208,7 +154,7 @@ function PortalRoute() {
           setSelections={setSelections}
           prefs={preferences}
           setPrefs={setPreferences}
-          cluster={cluster || "Cluster 2"}
+          cluster={cluster}
           onResetAll={() => {
             setSelections({});
             setPreferences({});
@@ -216,76 +162,67 @@ function PortalRoute() {
         />
       );
     return <MyProfile studentId={studentId} />;
-  }, [activeBucketFromUrl, cluster, dataVersion, page, preferences, selections, studentId, studentName]);
+  }, [activeBucketFromUrl, cluster, page, preferences, selections, studentId, studentName]);
 
-  if (authenticatedStudent !== studentId) return <Navigate to="/KLEF/8-2/GBS.php" replace />;
+  if (authenticatedStudent !== studentId) return <Navigate to={HOME} replace />;
 
   return (
-    <PortalShell
-      page={page}
-      setPage={setPage}
-      studentId={studentId}
-      onLogout={() => {
-        signOut();
-        window.location.href = "/KLEF/8-2/GBS.php";
-      }}
-    >
-      {showGuidelines && (
-        <RegistrationGuidelinesModal
-          studentId={studentId}
-          onAgree={handleAgreeGuidelines}
-        />
-      )}
-      {content}
-    </PortalShell>
+    <>
+      <PortalShell page={page} setPage={setPage} studentId={studentId} onLogout={signOut}>
+        {saveError && (
+          <div className="admin-feedback-banner feedback-error mb-4" role="alert">
+            <div className="admin-feedback-body">
+              <strong>{saveError}</strong>
+            </div>
+          </div>
+        )}
+        {content}
+      </PortalShell>
+      {showGuidelines && <RegistrationGuidelinesModal studentId={studentId} onAgree={dismissGuidelines} />}
+    </>
   );
+}
+
+function AdminRoute() {
+  const { user } = useAuth();
+  return user?.role === "admin" ? <Admin /> : <Navigate to={HOME} replace />;
+}
+
+function ScrollToTop() {
+  const { pathname } = useLocation();
+
+  useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+  }, [pathname]);
+
+  return null;
 }
 
 export function PortalRoutes() {
   return (
-    <Routes>
-      {/* Primary GBS.php and login endpoints */}
-      <Route path="/" element={<Navigate to="/KLEF/8-2/GBS.php" replace />} />
-      <Route path="/login" element={<Navigate to="/KLEF/8-2/GBS.php" replace />} />
-      <Route path="/KLEF/8-2/GBS.php" element={<Login />} />
-      <Route path="/KLEF/8-2/GBS/Auth/Reset-Password-Steps.php" element={<Login />} />
-      <Route path="/reset-password" element={<ResetPassword />} />
-      <Route path="/reset-password.php" element={<ResetPassword />} />
+    <>
+      <ScrollToTop />
+      <Routes>
+        <Route path={HOME} element={<Login />} />
+        <Route path="/4-2/Developer/G-Bhaanu-Sai.php" element={<Developer />} />
+        <Route path="/4-2/Developer/G-Bhaanu-Sai" element={<Developer />} />
 
-      {/* Developer Information Endpoint */}
-      <Route path="/KLEF/8-2/Developer/G-Bhaanu-Sai.php" element={<Developer />} />
-      <Route path="/KLEF/8-2/Developer/G-Bhaanu-Sai" element={<Developer />} />
+        {/* Administrator portal */}
+        <Route path="/4-2/Admin/G-Bhaanu-Sai/:pageName?" element={<AdminRoute />} />
 
-      {/* Administrator Portal Endpoints */}
-      <Route path="/KLEF/8-2/Admin/G-Bhaanu-Sai/:pageName?" element={<Admin />} />
+        {/* Deep routes for Subject Selection and Faculty Preferences */}
+        <Route path="/4-2/:studentId/:studentName/Subject-Selection/:bucketNum/:bucketCode" element={<PortalRoute />} />
+        <Route
+          path="/4-2/:studentId/:studentName/Faculty-Preferences/:bucketNum/:bucketCode/:courseName/:courseCode"
+          element={<PortalRoute />}
+        />
 
-      {/* Deep Structured Routes for Subject Selection and Faculty Preferences */}
-      <Route
-        path="/KLEF/8-2/:studentId/:studentName/Subject-Selection/:bucketNum/:bucketCode.php"
-        element={<PortalRoute />}
-      />
-      <Route
-        path="/KLEF/8-2/:studentId/:studentName/Subject-Selection/:bucketNum/:bucketCode"
-        element={<PortalRoute />}
-      />
-      <Route
-        path="/KLEF/8-2/:studentId/:studentName/Faculty-Preferences/:bucketNum/:bucketCode/:courseName/:courseCode.php"
-        element={<PortalRoute />}
-      />
-      <Route
-        path="/KLEF/8-2/:studentId/:studentName/Faculty-Preferences/:bucketNum/:bucketCode/:courseName/:courseCode"
-        element={<PortalRoute />}
-      />
+        {/* Standard student pages */}
+        <Route path="/4-2/:studentId/:studentName/:pageName" element={<PortalRoute />} />
 
-      {/* Standard Student Portal Endpoints */}
-      <Route path="/KLEF/8-2/:studentId/:studentName/:pageName" element={<PortalRoute />} />
-
-      {/* Legacy backwards-compatible routes */}
-      <Route path="/KLEF/3-2/Developer/G-Bhaanu-Sai" element={<Developer />} />
-      <Route path="/KLEF/3-2/Admin/G-Bhaanu-Sai/:pageName?" element={<Admin />} />
-      <Route path="/KLEF/3-2/:studentId/:studentName/:pageName" element={<PortalRoute />} />
-
-      <Route path="*" element={<Navigate to="/KLEF/8-2/GBS.php" replace />} />
-    </Routes>
+        {/* "/", /KLEF/... and anything unknown go to the sign-in page. */}
+        <Route path="*" element={<Navigate to={HOME} replace />} />
+      </Routes>
+    </>
   );
 }

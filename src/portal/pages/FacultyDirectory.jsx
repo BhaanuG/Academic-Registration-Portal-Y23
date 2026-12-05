@@ -1,5 +1,7 @@
 import { useState, useMemo, useEffect } from "react";
 import PageHeading from "../components/common/PageHeading";
+import Select from "../components/common/Select";
+import { request } from "../services/request";
 import { allocations, buckets, componentNames } from "../services/academicData";
 import { Search, UserRound, ArrowUpDown, Filter, BookOpen, Layers, X, Download, Users, FileText, CheckCircle2 } from "lucide-react";
 import OverlayPortal from "../components/common/OverlayPortal";
@@ -24,10 +26,9 @@ export default function FacultyDirectory({ cluster, studentId, selections }) {
   // Fetch this student's specific academic faculty directory from live DB
   useEffect(() => {
     if (!studentId) return;
-    fetch(`/portal-api/faculty?studentId=${studentId}`)
-      .then((r) => r.json())
+    request(`faculty?studentId=${studentId}`)
       .then((res) => {
-        if (res.ok && Array.isArray(res.data) && res.data.length > 0) {
+        if (Array.isArray(res.data) && res.data.length > 0) {
           setRawDirectoryRows(res.data);
         }
       })
@@ -310,7 +311,7 @@ export default function FacultyDirectory({ cluster, studentId, selections }) {
         </div>
 
         <div className="admin-select-filter">
-          <select
+          <Select
             value={courseCode}
             onChange={(e) => setCourseCode(e.target.value)}
             className="admin-filter-select"
@@ -321,11 +322,11 @@ export default function FacultyDirectory({ cluster, studentId, selections }) {
                 {item.code} · {item.name}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
 
         <div className="admin-select-filter">
-          <select
+          <Select
             value={component}
             onChange={(e) => setComponent(e.target.value)}
             className="admin-filter-select"
@@ -336,18 +337,18 @@ export default function FacultyDirectory({ cluster, studentId, selections }) {
                 {key} — {name}
               </option>
             ))}
-          </select>
+          </Select>
         </div>
 
         <div className="admin-select-filter">
-          <select
+          <Select
             value={facultyOrder}
             onChange={(e) => setFacultyOrder(e.target.value)}
             className="admin-filter-select"
           >
             <option value="asc">Name · A → Z</option>
             <option value="desc">Name · Z → A</option>
-          </select>
+          </Select>
         </div>
 
         <div className="admin-filter-meta">

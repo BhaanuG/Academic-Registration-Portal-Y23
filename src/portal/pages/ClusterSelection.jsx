@@ -1,38 +1,11 @@
-import { useState, useEffect } from "react";
 import { CheckCircle2, ShieldAlert } from "lucide-react";
-import { getStudentRosterInfo } from "../services/studentService";
+import { findStudentById, getStudentRosterInfo } from "../services/studentData";
 
-export default function ClusterSelection({ studentId, cluster, setCluster, goTo }) {
-  const initialInfo = getStudentRosterInfo(studentId);
-  const [student, setStudent] = useState(initialInfo);
-  const [loading, setLoading] = useState(false);
-  const [assignedCluster, setAssignedCluster] = useState(initialInfo?.cluster || null);
-  const [isUnverified, setIsUnverified] = useState(initialInfo?.cluster === "UNVERIFIED");
-
-  useEffect(() => {
-    if (!studentId) return;
-    fetch(`/portal-api/student-profile?studentId=${studentId}`)
-      .then((r) => r.json())
-      .then((res) => {
-        if (res.ok && res.data) {
-          const s = res.data;
-          setStudent(s);
-          if (s.cluster_id === "Cluster-1") {
-            setAssignedCluster("Cluster 1");
-            setCluster("Cluster 1");
-          } else if (s.cluster_id === "Cluster-2") {
-            setAssignedCluster("Cluster 2");
-            setCluster("Cluster 2");
-          } else {
-            setIsUnverified(true);
-            setAssignedCluster(null);
-          }
-        }
-      })
-      .catch((err) => {
-        console.error("Error loading student profile in ClusterSelection:", err);
-      });
-  }, [studentId, setCluster]);
+export default function ClusterSelection({ studentId, cluster, goTo }) {
+  // The profile arrived with sign-in; the cluster is fixed by the student's specialization.
+  const student = findStudentById(studentId);
+  const assignedCluster = getStudentRosterInfo(studentId).cluster;
+  const isUnverified = assignedCluster === "UNVERIFIED";
 
   const clusterCards = [
     {
@@ -49,10 +22,10 @@ export default function ClusterSelection({ studentId, cluster, setCluster, goTo 
     },
   ];
 
-  const currentClusterName = assignedCluster || (cluster === "Cluster 1" || cluster === "Cluster 2" ? cluster : "Cluster 2");
+  const currentClusterName = !isUnverified ? assignedCluster : (cluster === "Cluster 1" || cluster === "Cluster 2" ? cluster : "Cluster 2");
 
   // Determine display specialization (matches student record or falls back accurately)
-  const displaySpecialization = student?.specialization || initialInfo?.specialization || "";
+  const displaySpecialization = student?.specialization || "";
 
   return (
     <div className="cluster-selection-screen-fit">
@@ -156,7 +129,6 @@ export default function ClusterSelection({ studentId, cluster, setCluster, goTo 
           className={`cluster-fit-confirm-btn ${isUnverified ? "disabled" : ""}`}
           onClick={() => {
             if (!isUnverified) {
-              setCluster(currentClusterName);
               goTo("subjects");
             }
           }}

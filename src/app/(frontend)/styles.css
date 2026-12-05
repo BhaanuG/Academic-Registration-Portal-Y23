@@ -6070,6 +6070,7 @@ select:focus {
    MODULAR PORTAL & PAGE STYLES
    ========================================================================== */
 @import "./styles/portal-shell.css";
+@import "./styles/select.css";
 @import "./styles/academic-overview.css";
 @import "./styles/cluster-selection.css";
 @import "./styles/guidelines-modal.css";

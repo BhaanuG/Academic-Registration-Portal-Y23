@@ -1,34 +1,14 @@
-import { useState, useEffect } from "react";
+import { useState } from "react";
 import { FileText, ArrowRight, Check } from "lucide-react";
 import OverlayPortal from "../common/OverlayPortal";
-import { getStudentRosterInfo } from "../../services/studentService";
+import { getStudentRosterInfo } from "../../services/studentData";
 
-export default function RegistrationGuidelinesModal({ studentId, onAgree, initialProfile }) {
-  const [student, setStudent] = useState(() => {
-    if (initialProfile) return initialProfile;
-    const rosterInfo = getStudentRosterInfo(studentId);
-    return rosterInfo?.specialization ? rosterInfo : null;
-  });
+export default function RegistrationGuidelinesModal({ studentId, onAgree }) {
   const [agreed, setAgreed] = useState(false);
 
-  useEffect(() => {
-    if (!studentId) return;
-    fetch(`/portal-api/student-profile?studentId=${studentId}`)
-      .then((r) => r.json())
-      .then((res) => {
-        if (res.ok && res.data) {
-          setStudent(res.data);
-          try {
-            localStorage.setItem(`klef-student-profile-${studentId}`, JSON.stringify(res.data));
-          } catch {}
-        }
-      })
-      .catch(() => {});
-  }, [studentId]);
-
-  const rawSpecialization = student?.specialization || getStudentRosterInfo(studentId)?.specialization;
+  const { specialization: rawSpecialization, cluster } = getStudentRosterInfo(studentId);
   const specializationName = rawSpecialization ? rawSpecialization.toUpperCase() : null;
-  const clusterName = (student?.cluster_id === "Cluster-1" || student?.cluster === "Cluster 1" || getStudentRosterInfo(studentId)?.cluster === "Cluster 1") ? "Cluster 1" : "Cluster 2";
+  const clusterName = cluster === "Cluster 1" ? "Cluster 1" : "Cluster 2";
 
   const handleProceed = () => {
     if (!agreed) return;

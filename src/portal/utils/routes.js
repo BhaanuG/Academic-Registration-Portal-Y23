@@ -1,3 +1,6 @@
+export const HOME = "/4-2/GBS.php";
+export const ADMIN_HOME = "/4-2/Admin/G-Bhaanu-Sai/Dashboard.php";
+
 export const pageSegments = {
   overview: "Academic-Overview.php",
   cluster: "Cluster-Selection.php",
@@ -37,18 +40,18 @@ export function slugify(text = "") {
  * Constructs portal URLs.
  * Supports deep bucket and course paths:
  * - Subject Selection:
- *   /KLEF/8-2/{studentId}/{studentName}/Subject-Selection/{bucketNum}/{bucketCode}.php
+ *   /4-2/{studentId}/{studentName}/Subject-Selection/{bucketNum}/{bucketCode}.php
  * - Faculty Preferences:
- *   /KLEF/8-2/{studentId}/{studentName}/Faculty-Preferences/{bucketNum}/{bucketCode}/{courseName}/{courseCode}.php
+ *   /4-2/{studentId}/{studentName}/Faculty-Preferences/{bucketNum}/{bucketCode}/{courseName}/{courseCode}.php
  */
 export function portalPath(studentId, studentName, page, params = {}) {
   const encId = encodeURIComponent(studentId);
-  const encName = encodeURIComponent(studentName);
+  const encName = encodeURIComponent(slugify(studentName) || "Student");
 
   if (page === "subjects" && params.bucketId && params.bucketShort) {
     const bNum = params.bucketId;
     const bCode = slugify(params.bucketShort);
-    return `/KLEF/8-2/${encId}/${encName}/Subject-Selection/${bNum}/${bCode}.php`;
+    return `/4-2/${encId}/${encName}/Subject-Selection/${bNum}/${bCode}.php`;
   }
 
   if (page === "preferences" && params.bucketId && params.bucketShort) {
@@ -56,9 +59,9 @@ export function portalPath(studentId, studentName, page, params = {}) {
     const bCode = slugify(params.bucketShort);
     const cName = slugify(params.courseName || "Course");
     const cCode = slugify(params.courseCode || "NONE");
-    return `/KLEF/8-2/${encId}/${encName}/Faculty-Preferences/${bNum}/${bCode}/${cName}/${cCode}.php`;
+    return `/4-2/${encId}/${encName}/Faculty-Preferences/${bNum}/${bCode}/${cName}/${cCode}.php`;
   }
 
   const segment = pageSegments[page] || (page.endsWith(".php") ? page : `${page}.php`);
-  return `/KLEF/8-2/${encId}/${encName}/${segment}`;
+  return `/4-2/${encId}/${encName}/${segment}`;
 }

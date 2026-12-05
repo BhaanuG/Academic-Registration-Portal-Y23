@@ -1,5 +1,6 @@
 import { faculty, sectionFor, getFacultyOptionsForSubject } from "../../services/academicData";
-import { Check, ChevronDown } from "lucide-react";
+import { Check } from "lucide-react";
+import Select from "../common/Select";
 
 export default function PreferenceSelect({
   value,
@@ -56,7 +57,7 @@ export default function PreferenceSelect({
       )}
 
       <div className="pref-dropdown-container">
-        <select
+        <Select
           value={value || ""}
           onChange={(e) => onChange(e.target.value)}
           className="pref-native-select"
@@ -75,8 +76,7 @@ export default function PreferenceSelect({
               </option>
             );
           })}
-        </select>
-        <ChevronDown size={16} className="pref-select-arrow" />
+        </Select>
       </div>
 
       <div className="pref-meta-row">
