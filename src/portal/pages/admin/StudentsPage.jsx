@@ -609,19 +609,19 @@ export default function StudentsPage({
                   </td>
 
                   {/* 6. CRUD ACTIONS */}
-                  <td style={{ textAlign: "center" }}>
-                    <div className="admin-row-actions justify-center">
+                  <td style={{ paddingRight: "1.25rem" }}>
+                    <div className="admin-actions-cell">
                       <button
                         type="button"
-                        className="admin-action-btn edit-btn"
-                        onClick={() => onResetPassword && onResetPassword(student)}
-                        title="Reset password to Date of Birth"
+                        className="admin-action-icon-btn"
+                        onClick={(e) => handleRowClick(student, e)}
+                        title="View student profile"
                       >
-                        <KeyRound size={15} />
+                        <User size={15} />
                       </button>
                       <button
                         type="button"
-                        className="admin-action-btn edit-btn"
+                        className="admin-action-icon-btn"
                         onClick={() => onEdit(student)}
                         title="Edit student"
                       >
@@ -629,7 +629,15 @@ export default function StudentsPage({
                       </button>
                       <button
                         type="button"
-                        className="admin-action-btn delete-btn"
+                        className="admin-action-icon-btn"
+                        onClick={() => onResetPassword && onResetPassword(student)}
+                        title="Reset password to Date of Birth"
+                      >
+                        <KeyRound size={15} />
+                      </button>
+                      <button
+                        type="button"
+                        className="admin-action-icon-btn danger"
                         onClick={() => onDelete(student)}
                         title="Delete student"
                       >
