@@ -999,13 +999,24 @@ footer span:last-child {
 }
 
 footer a {
-  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 14px;
+  border-radius: 9999px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e3a8a;
+  font-weight: 700;
   text-decoration: none;
+  transition: all 150ms ease;
 }
 
 footer a:hover {
-  color: var(--green);
-  text-decoration: underline;
+  background: #dbeafe;
+  border-color: #93c5fd;
+  color: #172554;
+  text-decoration: none;
 }
 
 .page-heading {
