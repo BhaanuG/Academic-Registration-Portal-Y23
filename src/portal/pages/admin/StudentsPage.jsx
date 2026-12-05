@@ -15,6 +15,7 @@ import {
   Upload,
   ChevronLeft,
   ChevronRight,
+  User,
 } from "lucide-react";
 import { toTitleCase, extractTextFromFile, normalizeDate } from "../../utils/validation";
 import OverlayPortal from "../../components/common/OverlayPortal";
