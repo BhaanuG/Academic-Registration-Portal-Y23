@@ -2,6 +2,9 @@ import { useState, useEffect, useMemo } from "react";
 import { Link } from "react-router";
 import PageHeading from "../components/common/PageHeading";
 import PreferenceSelect from "../components/academic/PreferenceSelect";
+import Select from "../components/common/Select";
+import { useAutoClear } from "../hooks/useAutoClear";
+import { request } from "../services/request";
 import { buckets, componentNames, faculty, getSubSectionFaculty, sectionBase, sectionFor, getFacultyOptionsForSubject } from "../services/academicData";
 import { RotateCcw, AlertTriangle, CheckCircle2, X } from "lucide-react";
 import OverlayPortal from "../components/common/OverlayPortal";
@@ -23,14 +26,14 @@ export default function Preferences({
   useEffect(() => {
     if (!studentId) return;
     Promise.all([
-      fetch(`/portal-api/student-eligible-buckets?studentId=${studentId}`).then((r) => r.json()),
-      fetch(`/portal-api/student-subjects?studentId=${studentId}`).then((r) => r.json()),
+      request(`student-eligible-buckets?studentId=${studentId}`),
+      request(`student-subjects?studentId=${studentId}`),
     ])
       .then(([bRes, sRes]) => {
-        if (bRes.ok && Array.isArray(bRes.data) && bRes.data.length > 0) {
+        if (Array.isArray(bRes.data) && bRes.data.length > 0) {
           setStudentBuckets(bRes.data);
         }
-        if (sRes.ok && Array.isArray(sRes.data) && sRes.data.length > 0) {
+        if (Array.isArray(sRes.data) && sRes.data.length > 0) {
           setStudentSubjects(sRes.data);
         }
       })
@@ -134,6 +137,7 @@ export default function Preferences({
   const [showResetAllModal, setShowResetAllModal] = useState(false);
   const [showResetCurrentModal, setShowResetCurrentModal] = useState(false);
   const [resetStatus, setResetStatus] = useState("");
+  useAutoClear(resetStatus, () => setResetStatus(""));
 
   // Close modals on Escape key
   useEffect(() => {
@@ -202,14 +206,12 @@ export default function Preferences({
     });
     setShowResetCurrentModal(false);
     setResetStatus(`Faculty preferences for ${subject.name} (${subject.code}) cleared.`);
-    setTimeout(() => setResetStatus(""), 4000);
   };
 
   const handleResetAllFacultyPreferences = () => {
     setPrefs({});
     setShowResetAllModal(false);
     setResetStatus("All faculty preferences across all subjects cleared.");
-    setTimeout(() => setResetStatus(""), 4000);
   };
 
   const rankLabels = ["First preference", "Second preference", "Third preference"];
@@ -318,7 +320,7 @@ export default function Preferences({
                 You selected “None of the above” for this bucket. Return to Course Selection and
                 choose a course before entering faculty preferences.
               </p>
-              <Link to={`/KLEF/8-2/${encodeURIComponent(studentId)}/${encodeURIComponent(studentName)}/Subject-Selection/${activeEntry.bucket.id}/${encodeURIComponent(activeEntry.bucket.short)}.php`}>
+              <Link to={`/4-2/${encodeURIComponent(studentId)}/${encodeURIComponent(studentName)}/Subject-Selection/${activeEntry.bucket.id}/${encodeURIComponent(activeEntry.bucket.short)}.php`}>
                 Back to Course Selection
               </Link>
             </div>
@@ -558,7 +560,7 @@ export default function Preferences({
                                             <span>{subRank + 1}</span>
                                           </td>
                                           <td className="select-col">
-                                            <select
+                                            <Select
                                               value={currentSubVal}
                                               onChange={(e) =>
                                                 setSubPreference(
@@ -580,7 +582,7 @@ export default function Preferences({
                                                   {selectedOpt.section_id} • {selectedOpt.name} • {selectedOpt.emp_id || selectedOpt.id}
                                                 </option>
                                               )}
-                                            </select>
+                                            </Select>
                                           </td>
                                         </tr>
                                       );

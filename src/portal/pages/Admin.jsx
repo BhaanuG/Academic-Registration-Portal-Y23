@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate, useParams } from "react-router";
+import { Navigate, useNavigate, useParams } from "react-router";
 import {
   BookOpen,
   Boxes,
@@ -9,25 +9,40 @@ import {
   LogOut,
   Menu,
   ShieldCheck,
+  UserCog,
   UserRound,
   X,
   ChevronRight,
   Trash2,
 } from "lucide-react";
 import Brand from "../components/common/Brand";
+import "../../app/(frontend)/styles/admin-y24.css";
 
 import AdminDashboard from "./admin/DashboardPage";
 import StudentsPage from "./admin/StudentsPage";
 import FacultyPage from "./admin/FacultyPage";
 import BucketsPage from "./admin/BucketsPage";
 import CoursesPage from "./admin/CoursesPage";
+import AdminsPage from "./admin/AdminsPage";
 import AdminProfilePage from "./admin/AdminProfilePage";
 import AdminResetPasswordPage from "./admin/ResetPasswordPage";
 import RecordModal from "./admin/RecordModal";
 import OverlayPortal from "../components/common/OverlayPortal";
-import { adminNavigation, resources, singularLabels, fields, normalizeForm } from "./admin/adminConfig";
-import { getAsyncRecord, setAsyncRecord } from "../services/api";
-import { resetPasswordToDefaultDob, rememberDateOfBirth } from "../services/authService";
+import { useAuth } from "../hooks/useAuth";
+import { useAutoClear } from "../hooks/useAutoClear";
+import { ADMIN_HOME, HOME } from "../utils/routes";
+import { request } from "../services/request";
+import {
+  adminNavigation,
+  resources,
+  singularLabels,
+  fields,
+  normalizeForm,
+  readValue,
+} from "./admin/adminConfig";
+
+// Admin pages live next to the dashboard: .../Admin/<name>/<Page>.php
+const adminPath = (key) => ADMIN_HOME.replace(/[^/]+$/, `${key}.php`);
 
 const iconMap = {
   Dashboard: LayoutDashboard,
@@ -36,188 +51,80 @@ const iconMap = {
   Buckets: Boxes,
   Courses: BookOpen,
   "Reset-Password": KeyRound,
+  Admins: UserCog,
   "My-Profile": ShieldCheck,
 };
 
 export default function Admin() {
   const { pageName = "Dashboard.php" } = useParams();
   const navigate = useNavigate();
-  const cleanPageName = pageName ? pageName.replace(/\.php$/, "") : "Dashboard";
+  const cleanPageName = pageName.replace(/\.php$/i, "");
   const active = adminNavigation.some(([key]) => key === cleanPageName) ? cleanPageName : "Dashboard";
-  const [admin, setAdmin] = useState(null);
-  const [records, setRecords] = useState([]);
-  const [buckets, setBuckets] = useState([]);
+  const { user, signOut } = useAuth();
+  const isAdmin = user?.role === "admin";
+  const admin = user;
+  const [data, setData] = useState({ students: [], faculty: [], buckets: [], courses: [], admins: [] });
+  const [stats, setStats] = useState(null);
   const [query, setQuery] = useState("");
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState({});
+  const [formError, setFormError] = useState("");
+  const [saving, setSaving] = useState(false);
   const [status, setStatus] = useState("");
-  const [loadingRecords, setLoadingRecords] = useState(false);
+  const [loadingRecords, setLoadingRecords] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [summary, setSummary] = useState({ students: [], faculty: [], buckets: [], courses: [] });
   const resource = resources[active];
+  // An admin's new password is random and shown only once, so that message stays until they leave the page.
+  useAutoClear(resource === "admins" && /^(Record saved\. )?Password for/.test(status) ? "" : status, () => setStatus(""));
+  useAutoClear(formError, () => setFormError(""));
+  const records = data[resource] || [];
 
   useEffect(() => {
-    // Authenticated Administrator Session
-    const activeAdmin = {
-      id: "admin-2400030952",
-      name: "G Bhaanu",
-      username: "2400030952",
-      email: "Bhaanugali@gmail.com",
-      role: "System Administrator",
-      department: "Office of the Registrar / Central Academic Administration",
-      phone: "+91 88973 37687",
+    document.documentElement.classList.add("admin-no-scrollbar");
+    return () => {
+      document.documentElement.classList.remove("admin-no-scrollbar");
     };
-    setAdmin(activeAdmin);
-  }, [navigate]);
+  }, []);
 
   const load = async () => {
-    if (!resource) return;
     setLoadingRecords(true);
     try {
-      if (resource === "students") {
-        const res = await fetch("/portal-api/students");
-        const json = await res.json();
-        if (json.ok && Array.isArray(json.data)) {
-          const mapped = json.data.map((s) => ({
-            id: s.id || `student-${s.student_id}`,
-            name: s.name,
-            username: s.student_id,
-            dateOfBirth: s.date_of_birth,
-            universityEmail: s.university_email,
-            personalEmail: s.personal_email || "",
-            mobileNumber: s.mobile_number || "",
-            gender: s.gender || "Male",
-            aadhaarNumber: s.aadhaar_number || "",
-            aapaarNumber: s.apaar_number || "",
-            residencyStatus: s.residency_status || "Hosteler",
-            parentName: s.parent_name || "",
-            parentPhoneNumber: s.parent_phone_number || "",
-            cluster: s.cluster_id === "UNVERIFIED" ? "Pending institutional verification" : (s.cluster_id || "Pending institutional verification"),
-            specialization: s.specialization || "Not verified",
-            studentType: s.student_type || "CRT",
-            placementStatus: s.placement_status || "YTB Placed",
-            addonStatus: s.addon_status || "Specialization",
-            counselor: {
-              name: s.counselor_name || "Not assigned",
-              employeeId: s.counselor_id || "—",
-              designation: "Counselor",
-              mobileNumber: s.counselor_mobile || "—",
-              email: s.counselor_email || "—",
-            },
-            updatedAt: s.updated_at || new Date().toISOString(),
-          }));
-          setRecords(mapped);
-          return;
-        }
-      } else if (resource === "faculty") {
-        const res = await fetch("/portal-api/faculty?view=allocations");
-        const json = await res.json();
-        if (json.ok && Array.isArray(json.data)) {
-          setRecords(json.data);
-          return;
-        }
-      } else if (resource === "buckets") {
-        const res = await fetch("/portal-api/buckets");
-        const json = await res.json();
-        if (json.ok && Array.isArray(json.data)) {
-          const mapped = json.data.map((b, i) => ({
-            id: `bucket-${b.id}`,
-            code: b.id,
-            shortName: b.short_code,
-            title: b.title,
-            sortOrder: b.sort_order ?? i,
-            courseCount: b.course_count,
-            minCredits: b.min_credits,
-            maxCredits: b.max_credits,
-            active: b.is_active === 1,
-            updatedAt: b.created_at || new Date().toISOString(),
-          }));
-          setRecords(mapped);
-          return;
-        }
-      } else if (resource === "courses") {
-        const res = await fetch("/portal-api/courses");
-        const json = await res.json();
-        if (json.ok && Array.isArray(json.data)) {
-          const mapped = json.data.map((c) => ({
-            id: `course-${c.code}`,
-            bucket: c.bucket_id,
-            courseCode: c.code,
-            name: c.name,
-            credits: c.credits,
-            lectureHours: c.lecture_hours,
-            tutorialHours: c.tutorial_hours,
-            practicalHours: c.practical_hours,
-            skillHours: c.skill_hours,
-            components: Array.isArray(c.components) ? c.components : JSON.parse(c.components || '["L"]'),
-            category: c.category_code,
-            description: c.description || "",
-            prerequisite: c.prerequisite || "",
-            active: c.is_active === 1,
-            updatedAt: c.created_at || new Date().toISOString(),
-          }));
-          setRecords(mapped);
-          return;
-        }
-      }
-
-      // If remote API unavailable, empty fallback - NEVER fake demo data
-      setRecords([]);
+      const keys = Object.values(resources);
+      const [lists, dashboard] = await Promise.all([
+        Promise.all(keys.map((key) => request(key))),
+        request("dashboard-stats"),
+      ]);
+      setData(Object.fromEntries(keys.map((key, i) => [key, lists[i].docs])));
+      setStats(dashboard.data);
     } catch (err) {
-      console.error("Admin load error:", err);
-      setRecords([]);
+      setStatus(err.message);
     } finally {
       setLoadingRecords(false);
     }
   };
 
-  const loadBuckets = async () => {
-    try {
-      const res = await fetch("/portal-api/buckets");
-      const json = await res.json();
-      if (json.ok && Array.isArray(json.data)) {
-        setBuckets(json.data.map((b, i) => ({
-          id: `bucket-${b.id}`,
-          code: b.id,
-          shortName: b.short_code,
-          title: b.title,
-          sortOrder: b.sort_order ?? i,
-          active: true,
-        })));
-      }
-    } catch {
-      setBuckets([]);
-    }
-  };
-
-  const loadSummary = async () => {
-    try {
-      const res = await fetch("/portal-api/dashboard-stats");
-      const json = await res.json();
-      if (json.ok && json.data) {
-        setSummary({
-          students: Array.isArray(json.data.recentStudents) ? json.data.recentStudents : [],
-          studentsCount: json.data.students || 0,
-          facultyCount: json.data.allocations || json.data.faculty || 0,
-          bucketsCount: json.data.buckets || 0,
-          coursesCount: json.data.courses || 0,
-        });
-      }
-    } catch {
-      setSummary({ students: [], faculty: [], buckets: [], courses: [], studentsCount: 0, facultyCount: 0, bucketsCount: 0, coursesCount: 0 });
-    }
-  };
+  useEffect(() => {
+    if (!isAdmin) return;
+    load();
+    const timer = setInterval(() => {
+      if (document.hidden) return;
+      request("admins").then(({ docs }) => setData((all) => ({ ...all, admins: docs })), () => {});
+    }, 60_000);
+    return () => clearInterval(timer);
+  }, [isAdmin]);
 
   useEffect(() => {
     setStatus("");
     setQuery("");
-    if (active === "Dashboard") {
-      loadSummary();
-    } else {
-      load();
-    }
-    loadBuckets();
   }, [active]);
+
+  const replaceRecord = (key, doc) =>
+    setData((all) => ({
+      ...all,
+      [key]: all[key].some((r) => r.id === doc.id)
+        ? all[key].map((r) => (r.id === doc.id ? doc : r))
+        : [doc, ...all[key]],
+    }));
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -239,219 +146,109 @@ export default function Admin() {
 
   const beginCreate = (targetActive = active) => {
     const initial = {};
-    (fields[targetActive] || []).forEach((field) => {
-      initial[field.name] = field.type === "number" ? 0 : field.type === "checkbox" ? true : "";
+    const fieldDefs = fields[targetActive] || [];
+    fieldDefs.forEach((field) => {
+      const key = Array.isArray(field) ? field[0] : field.name;
+      const type = Array.isArray(field) ? field[2] : field.type;
+      initial[key] = type === "number" ? 0 : type === "checkbox" ? true : "";
     });
     setForm(initial);
+    setFormError("");
     setEditing("new");
   };
 
   const handleQuickCreate = (targetResourceKey) => {
-    const formattedKey = targetResourceKey.endsWith(".php") ? targetResourceKey : `${targetResourceKey}.php`;
-    navigate(`/KLEF/8-2/Admin/G-Bhaanu-Sai/${formattedKey}`);
+    navigate(adminPath(targetResourceKey));
     setTimeout(() => {
-      beginCreate(targetResourceKey.replace(/\.php$/, ""));
+      beginCreate(targetResourceKey);
     }, 50);
   };
 
   const beginEdit = (record) => {
+    if (!record) return;
     const initial = {};
-    (fields[active] || []).forEach((field) => {
-      const val = record[field.name];
-      if (val !== undefined) {
-        if (typeof val === "object" && val !== null) {
-          initial[field.name] = val.id || val.code || "";
+    const fieldDefs = fields[active] || [];
+    fieldDefs.forEach((field) => {
+      const key = Array.isArray(field) ? field[0] : field.name;
+      const type = Array.isArray(field) ? field[2] : field.type;
+
+      // Support direct property or dot notation (e.g., counselor.name)
+      const val = key.includes(".")
+        ? readValue(record, key)
+        : record[key];
+
+      if (val !== undefined && val !== null) {
+        if (typeof val === "object" && !Array.isArray(val)) {
+          initial[key] = val.id || val.code || val.name || "";
         } else {
-          initial[field.name] = val;
+          initial[key] = val;
         }
       } else {
-        initial[field.name] = field.type === "number" ? 0 : field.type === "checkbox" ? true : "";
+        initial[key] = type === "number" ? 0 : type === "checkbox" ? true : "";
       }
     });
     setForm(initial);
+    setFormError("");
     setEditing(record);
   };
 
-  const save = async () => {
-    const payloadData = normalizeForm(form, fields[active]);
-    
-    // If saving a student record, persist directly to backend database
-    if (active === "Students") {
-      if (editing === "new") {
-        const studentId = payloadData.username || form.username;
-        if (!studentId) {
-          setStatus("Error: Student ID is required to create a student.");
-          return;
-        }
-        try {
-          const res = await fetch("/portal-api/student-create", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              studentData: {
-                student_id: studentId,
-                name: payloadData.name,
-                university_email: payloadData.universityEmail || `${studentId}@kluniversity.in`,
-                date_of_birth: payloadData.dateOfBirth || "2005-01-01",
-                gender: payloadData.gender || "Male",
-                residency_status: payloadData.residencyStatus || "Hosteler",
-                cluster_id: payloadData.cluster?.includes("Pending") ? "UNVERIFIED" : (payloadData.cluster || "Cluster-1"),
-                specialization: payloadData.specialization || "General Track",
-                student_type: payloadData.studentType || "CRT",
-                placement_status: payloadData.placementStatus || "YTB Placed",
-                personal_email: payloadData.personalEmail || "",
-                mobile_number: payloadData.mobileNumber || "",
-                parent_name: payloadData.parentName || "",
-                parent_phone_number: payloadData.parentPhoneNumber || "",
-                aadhaar_number: payloadData.aadhaarNumber || "",
-                apaar_number: payloadData.aapaarNumber || "",
-                counselor_name: payloadData.counselor?.name || form["counselor.name"] || "",
-                counselor_id: payloadData.counselor?.employeeId || form["counselor.employeeId"] || "",
-              },
-            }),
-          });
-          const json = await res.json();
-          if (json.ok) {
-            setStatus("New student created and saved to institutional database.");
-            setEditing(null);
-            load();
-            return;
-          } else {
-            setStatus(`Creation failed: ${json.message || "Unknown error"}`);
-            return;
-          }
-        } catch (e) {
-          console.error("Backend student create error:", e);
-        }
-      } else {
-        const studentId = editing.username || editing.student_id;
-        if (studentId) {
-          try {
-            const res = await fetch("/portal-api/student-update", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                studentId,
-                updates: {
-                  name: payloadData.name,
-                  cluster_id: payloadData.cluster?.includes("Pending") ? "UNVERIFIED" : payloadData.cluster,
-                  student_type: payloadData.studentType,
-                  placement_status: payloadData.placementStatus,
-                  specialization: payloadData.specialization,
-                  personal_email: payloadData.personalEmail,
-                  mobile_number: payloadData.mobileNumber,
-                  residency_status: payloadData.residencyStatus,
-                },
-                reason: "Admin Portal UI profile update",
-              }),
-            });
-            const json = await res.json();
-            if (json.ok) {
-              setStatus("Institutional student record updated and logged to audit database.");
-              setEditing(null);
-              load();
-              return;
-            }
-          } catch (e) {
-            console.error("Backend student update error:", e);
-          }
-        }
-      }
+  const save = async (event) => {
+    event.preventDefault();
+    setSaving(true);
+    setFormError("");
+    try {
+      const isNew = editing === "new";
+      const { doc, docs, firstPassword } = await request(isNew ? resource : `${resource}?id=${encodeURIComponent(editing.id)}`, {
+        method: isNew ? "POST" : "PUT",
+        body: normalizeForm(form, fields[active]),
+      });
+      (docs || [doc]).forEach((row) => replaceRecord(resource, row));
+      request("dashboard-stats").then((dashboard) => setStats(dashboard.data), () => {});
+      setEditing(null);
+      setStatus(
+        firstPassword
+          ? `Record saved. Password for ${doc.username}: ${firstPassword}.`
+          : "Record saved.",
+      );
+    } catch (err) {
+      setFormError(err.message);
+    } finally {
+      setSaving(false);
     }
-
-    const localKey = `klef-admin-${resource}`;
-    let currentList = (await getAsyncRecord(localKey, null)) || records;
-
-    if (editing === "new") {
-      const newRec = { id: `local-${Date.now()}`, ...payloadData, updatedAt: new Date().toISOString() };
-      currentList = [newRec, ...currentList];
-    } else {
-      const updatedRec = { ...editing, ...payloadData, updatedAt: new Date().toISOString() };
-      currentList = currentList.map((r) => (r.id === editing.id ? updatedRec : r));
-    }
-
-    await setAsyncRecord(localKey, currentList);
-    setRecords(currentList);
-    setEditing(null);
-    setStatus("Record saved successfully.");
   };
 
   const [recordToDelete, setRecordToDelete] = useState(null);
-
-  const remove = (record) => {
-    setRecordToDelete(record);
-  };
+  const remove = (record) => setRecordToDelete(record);
 
   const confirmDelete = async () => {
-    if (!recordToDelete) return;
     const record = recordToDelete;
     setRecordToDelete(null);
-
-    if (active === "Students") {
-      const studentId = record.username || record.student_id;
-      if (studentId) {
-        try {
-          const res = await fetch("/portal-api/student-delete", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ studentId }),
-          });
-          const json = await res.json();
-          if (json.ok) {
-            setStatus(`Student ${studentId} deleted from database and audit log recorded.`);
-            load();
-            return;
-          }
-        } catch (e) {
-          console.error("Backend student delete error:", e);
-        }
-      }
+    try {
+      await request(`${resource}?id=${encodeURIComponent(record.id)}`, { method: "DELETE" });
+      setData((all) => ({ ...all, [resource]: all[resource].filter((r) => r.id !== record.id) }));
+      request("dashboard-stats").then((dashboard) => setStats(dashboard.data), () => {});
+      setStatus("Record deleted.");
+    } catch (err) {
+      setStatus(err.message);
     }
-
-    const localKey = `klef-admin-${resource}`;
-    const updatedList = records.filter((r) => r.id !== record.id);
-    await setAsyncRecord(localKey, updatedList);
-    setRecords(updatedList);
-    setStatus("Record deleted.");
   };
 
   const resetPassword = async (record) => {
-    const studentId = record.username || record.student_id;
-    if (!studentId) return setStatus("Invalid student record: missing Student ID.");
-    const targetDob = record.dateOfBirth || record.date_of_birth || "2005-01-01";
-
+    const isAdminRecord = resource === "admins";
+    if (!window.confirm(`Replace ${record.name}'s password with ${isAdminRecord ? "a new random one" : "their mobile number"}?`)) return;
     try {
-      // 1. Clear custom password in browser and set reset flag
-      resetPasswordToDefaultDob(studentId);
-      rememberDateOfBirth(studentId, targetDob);
-
-      // 2. Call backend student-reset-password API
-      await fetch("/portal-api/student-reset-password", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ studentId, targetDob }),
+      const { doc, firstPassword } = await request("auth", {
+        method: "PATCH",
+        body: isAdminRecord ? { adminId: record.username } : { studentId: record.username },
       });
-
-      setStatus(`Password reset: Default credential for ${record.name} (${studentId}) restored to Date of Birth (${targetDob}).`);
+      replaceRecord(resource, doc);
+      setStatus(`Password for ${record.name} (${record.username}): ${firstPassword}.`);
     } catch (err) {
-      console.error("Error in resetPassword:", err);
-      setStatus(`Password reset attempted for ${record.name}.`);
+      setStatus(err.message);
     }
   };
 
-  const logout = async () => {
-    try {
-      await fetch("/portal-api/auth", { method: "DELETE" }).catch(() => {});
-    } catch {}
-    sessionStorage.clear();
-    localStorage.removeItem("klef-active-browser-student");
-    localStorage.removeItem("klef-active-browser-role");
-    localStorage.removeItem("klef-last-activity-time");
-    setAdmin(null);
-    window.location.href = "/";
-  };
-
-  if (!admin) return <main className="admin-loading">Verifying administrator access…</main>;
+  if (!isAdmin) return <Navigate to={HOME} replace />;
 
   return (
     <div className="app-shell page-shell-admin">
@@ -486,7 +283,7 @@ export default function Admin() {
               </div>
             </div>
 
-            <button type="button" className="signout-button" onClick={logout} title="Sign out of admin console" aria-label="Sign out">
+            <button type="button" className="signout-button" onClick={signOut} title="Sign out of admin console" aria-label="Sign out">
               <LogOut size={16} />
             </button>
           </div>
@@ -506,7 +303,7 @@ export default function Admin() {
                 className={`nav-item-btn ${isActive ? "active" : ""}`}
                 onClick={() => {
                   setMenuOpen(false);
-                  navigate(`/KLEF/8-2/Admin/G-Bhaanu-Sai/${key}.php`);
+                  navigate(adminPath(key));
                 }}
               >
                 <Icon size={16} className={isActive ? "text-blue-600" : "text-slate-400"} />
@@ -521,9 +318,12 @@ export default function Admin() {
         <div className="page-transition" key={active}>
           {active === "Dashboard" && (
             <AdminDashboard
-              summary={summary}
-              onNavigate={(key) => navigate(`/KLEF/8-2/Admin/G-Bhaanu-Sai/${key}.php`)}
+              summary={data}
+              stats={stats}
+              onNavigate={(key) => navigate(adminPath(key))}
               onQuickCreate={handleQuickCreate}
+              onImported={load}
+              ownId={admin.username}
             />
           )}
 
@@ -536,17 +336,10 @@ export default function Admin() {
               loading={loadingRecords}
               status={status}
               onRefresh={load}
-              onAdd={beginCreate}
+              onAdd={() => beginCreate()}
               onEdit={beginEdit}
               onDelete={remove}
               onResetPassword={resetPassword}
-              onImportRecords={async (newRecords) => {
-                const localKey = `klef-admin-${resource}`;
-                const merged = [...newRecords, ...records];
-                await setAsyncRecord(localKey, merged);
-                setRecords(merged);
-                setStatus(`Successfully imported and organized ${newRecords.length} student profile(s).`);
-              }}
             />
           )}
 
@@ -559,21 +352,15 @@ export default function Admin() {
               loading={loadingRecords}
               status={status}
               onRefresh={load}
-              onAdd={beginCreate}
+              onAdd={() => beginCreate()}
               onEdit={beginEdit}
               onDelete={remove}
-              onImportRecords={async (newRecords) => {
-                const localKey = `klef-admin-${resource}`;
-                const merged = [...newRecords, ...records];
-                await setAsyncRecord(localKey, merged);
-                setRecords(merged);
-                setStatus(`Successfully imported and organized ${newRecords.length} faculty allocation(s).`);
-              }}
             />
           )}
 
           {active === "Buckets" && (
             <BucketsPage
+              courses={data.courses}
               records={records}
               filtered={filtered}
               query={query}
@@ -581,7 +368,7 @@ export default function Admin() {
               loading={loadingRecords}
               status={status}
               onRefresh={load}
-              onAdd={beginCreate}
+              onAdd={() => beginCreate()}
               onEdit={beginEdit}
               onDelete={remove}
             />
@@ -596,14 +383,27 @@ export default function Admin() {
               loading={loadingRecords}
               status={status}
               onRefresh={load}
-              onAdd={beginCreate}
+              onAdd={() => beginCreate()}
               onEdit={beginEdit}
               onDelete={remove}
             />
           )}
 
+          {active === "Admins" && (
+            <AdminsPage
+              records={records}
+              ownId={admin.username}
+              loading={loadingRecords}
+              status={status}
+              onAdd={() => beginCreate()}
+              onEdit={beginEdit}
+              onDelete={remove}
+              onResetPassword={resetPassword}
+            />
+          )}
+
           {active === "Reset-Password" && (
-            <AdminResetPasswordPage />
+            <AdminResetPasswordPage students={data.students} />
           )}
 
           {active === "My-Profile" && (
@@ -620,12 +420,13 @@ export default function Admin() {
           fields={fields[active]}
           form={form}
           setForm={setForm}
-          buckets={buckets}
+          buckets={data.buckets}
           onSave={save}
+          error={formError}
+          saving={saving}
           onClose={() => setEditing(null)}
         />
       )}
-
       {/* Modern Confirmation Dialog for Record Deletion via OverlayPortal */}
       {recordToDelete && (
         <OverlayPortal

@@ -1,52 +1,38 @@
-import { useState, useEffect } from "react";
+import { useCallback, useState, useEffect } from "react";
 import {
   KeyRound,
   RefreshCw,
   CheckCircle,
   AlertCircle,
-  Calendar,
   Building,
   Mail,
   Search,
   AlertTriangle,
 } from "lucide-react";
-import { resetPasswordToDefaultDob, rememberDateOfBirth } from "../../services/authService";
-import DatePicker from "../../components/common/DatePicker";
 import OverlayPortal from "../../components/common/OverlayPortal";
+import { useAutoClear } from "../../hooks/useAutoClear";
+import { request } from "../../services/request";
+import StudentLoginDialog from "./StudentLoginDialog";
 
-export default function AdminResetPasswordPage() {
+export default function AdminResetPasswordPage({ students }) {
   const [identifier, setIdentifier] = useState("");
   const [matchedAccount, setMatchedAccount] = useState(null);
   const [isSearching, setIsSearching] = useState(false);
   const [notFound, setNotFound] = useState(false);
 
-  // Password field for student DOB reset
-  const [dobPassword, setDobPassword] = useState("");
-
   // Submission state
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [message, setMessage] = useState(null);
   const [showConfirmModal, setShowConfirmModal] = useState(false);
-
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === "Escape") {
-        setShowConfirmModal(false);
-      }
-    };
-    if (showConfirmModal) {
-      window.addEventListener("keydown", handleKeyDown);
-      return () => window.removeEventListener("keydown", handleKeyDown);
-    }
-  }, [showConfirmModal]);
-
+  const [showLogin, setShowLogin] = useState(false);
+  const closeLogin = useCallback(() => setShowLogin(false), []);
+  useAutoClear(message, () => setMessage(null));
   // Perform search / lookup when identifier changes
   useEffect(() => {
     const cleanId = identifier.trim();
     if (!cleanId) {
       setMatchedAccount(null);
       setNotFound(false);
-      setDobPassword("");
       setMessage(null);
       return;
     }
@@ -54,41 +40,29 @@ export default function AdminResetPasswordPage() {
     setIsSearching(true);
     setNotFound(false);
 
-    // Look up student from live database API
-    fetch(`/portal-api/student-profile?studentId=${cleanId}`)
-      .then((r) => r.json())
-      .then((res) => {
-        if (res.ok && res.data) {
-          const s = res.data;
-          const officialDob = s.date_of_birth || "2005-01-01";
-          setMatchedAccount({
-            id: s.id || `student-${s.student_id}`,
-            type: "student",
-            identifier: s.student_id,
-            name: s.name,
-            email: s.university_email || `${s.student_id}@kluniversity.in`,
-            department: `${s.program || 'CSE'} · Computer Science & Engineering`,
-            cluster: s.cluster_id || "Pending institutional verification",
-            dateOfBirth: officialDob,
-            counselor: s.counselor_name || "Not assigned",
-          });
-          setDobPassword(officialDob);
-          setNotFound(false);
-        } else {
-          setMatchedAccount(null);
-          setNotFound(true);
-        }
-      })
-      .catch(() => {
-        setMatchedAccount(null);
-        setNotFound(true);
-      })
-      .finally(() => {
-        setIsSearching(false);
-      });
-  }, [identifier]);
+    const found = students.find(
+      (s) => s.username === cleanId || s.universityEmail?.toLowerCase() === cleanId.toLowerCase()
+    );
 
-  // Admin can submit with just the student ID (dobPassword defaults to their registered DOB or 2005-01-01)
+    if (found) {
+      setMatchedAccount({
+        id: found.id || found.username,
+        type: "student",
+        identifier: found.username,
+        name: found.name || "Student",
+        email: found.universityEmail || `${found.username}@kluniversity.in`,
+        department: found.department || "Computer Science & Engineering",
+        cluster: found.cluster || "Cluster 2",
+        counselor: found.counselor?.name,
+      });
+      setIsSearching(false);
+    } else {
+      setMatchedAccount(null);
+      setNotFound(true);
+      setIsSearching(false);
+    }
+  }, [identifier, students.length]); // length: also re-run once the list has loaded
+
   const canSubmit = Boolean(matchedAccount);
 
   const handleInitiateSubmit = (e) => {
@@ -104,45 +78,22 @@ export default function AdminResetPasswordPage() {
     setMessage(null);
 
     const targetId = matchedAccount.identifier;
-    const targetDob = dobPassword || matchedAccount.dateOfBirth || "2005-01-01";
 
     try {
-      // 1. Clear any custom password set by the student, reverting to DOB
-      resetPasswordToDefaultDob(targetId);
-      rememberDateOfBirth(targetId, targetDob);
-
-      // 2. Persist update in SQLite via server API
-      try {
-        await fetch("/portal-api/student-update", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            studentId: targetId,
-            updates: { date_of_birth: targetDob },
-            reason: "Administrative password reset to official Date of Birth credential",
-          }),
-        });
-      } catch (err) {
-        console.warn("Backend student DOB sync note:", err);
-      }
-
-      // 3. Update student record's DOB in local admin list
-      const localData = JSON.parse(localStorage.getItem("klef-admin-students") || "[]");
-      const updated = localData.map((s) =>
-        s.username === targetId ? { ...s, dateOfBirth: targetDob } : s
-      );
-      localStorage.setItem("klef-admin-students", JSON.stringify(updated));
-
+      const { firstPassword } = await request("auth", {
+        method: "PATCH",
+        body: { studentId: targetId },
+      });
       setMessage({
         type: "success",
         title: "Password Reset Completed",
-        text: `Password reset successful for ${matchedAccount.name} (${targetId}). Any previously set custom password has been cleared. The student can now sign in using Date of Birth (${targetDob}) or the universal default (01 Jan 2005).`,
+        text: `Password for ${matchedAccount.name} (${targetId}): ${firstPassword}. The student can change it in My Profile.`,
       });
-    } catch {
+    } catch (err) {
       setMessage({
         type: "error",
         title: "Reset Operation Failed",
-        text: "Error while resetting student credential.",
+        text: err.message,
       });
     } finally {
       setIsSubmitting(false);
@@ -226,34 +177,11 @@ export default function AdminResetPasswordPage() {
             </div>
           )}
 
-          {/* Student DOB Policy DatePicker */}
-          <div className="admin-reset-field-group">
-            <label className="admin-field-label">
-              Institutional Policy: Reset to Date of Birth (YYYY-MM-DD) *
-            </label>
-            <div className="admin-datepicker-wrapper">
-              <DatePicker
-                value={dobPassword}
-                onChange={(val) => setDobPassword(val)}
-                label="Date of Birth"
-              />
-            </div>
-            {dobPassword && (
-              <div className="admin-dob-preview">
-                <Calendar size={14} className="text-amber-700" />
-                <span>
-                  Target credential will be reset to: <strong>{dobPassword}</strong>
-                </span>
-              </div>
-            )}
-          </div>
-
           {/* Status Alert Banner */}
           {message && (
             <div
-              className={`admin-feedback-banner ${
-                message.type === "success" ? "feedback-success" : "feedback-error"
-              }`}
+              className={`admin-feedback-banner ${message.type === "success" ? "feedback-success" : "feedback-error"
+                }`}
             >
               {message.type === "success" ? <CheckCircle size={20} /> : <AlertCircle size={20} />}
               <div className="admin-feedback-body">
@@ -271,7 +199,6 @@ export default function AdminResetPasswordPage() {
               onClick={() => {
                 setIdentifier("");
                 setMatchedAccount(null);
-                setDobPassword("");
                 setMessage(null);
               }}
               disabled={isSubmitting || (!identifier && !message)}
@@ -295,67 +222,74 @@ export default function AdminResetPasswordPage() {
         </form>
       </div>
 
-      {/* Confirmation Modal via OverlayPortal */}
+      {/* Kept below the fold on purpose: it shows a student's password. */}
+      <div className="mt-[90vh] flex justify-center pb-6">
+        <button type="button" className="secondary-btn" onClick={() => setShowLogin(true)}>
+          <KeyRound size={16} />
+          <span>Login with Student ID</span>
+        </button>
+      </div>
+      {showLogin && <StudentLoginDialog students={students} onClose={closeLogin} />}
+
+      {/* Confirmation Modal */}
       {showConfirmModal && matchedAccount && (
-        <OverlayPortal
-          isOpen={showConfirmModal}
-          onClose={() => setShowConfirmModal(false)}
-          className="student-detail-drawer-scrim"
-        >
-          <div
-            className="admin-confirm-dialog"
-            onClick={(e) => e.stopPropagation()}
-            role="dialog"
-            aria-modal="true"
-          >
-            <div className="admin-confirm-header">
-              <div className="admin-confirm-icon-wrap">
-                <AlertTriangle size={24} className="text-amber-600" />
+        <OverlayPortal isOpen onClose={() => setShowConfirmModal(false)} className="student-detail-drawer-scrim">
+          <div>
+            <div
+              className="admin-confirm-dialog"
+              onClick={(e) => e.stopPropagation()}
+              role="dialog"
+              aria-modal="true"
+            >
+              <div className="admin-confirm-header">
+                <div className="admin-confirm-icon-wrap">
+                  <AlertTriangle size={24} className="text-amber-600" />
+                </div>
+                <div>
+                  <h2>Confirm Credential Reset</h2>
+                  <p>This administrative action will immediately alter authentication credentials.</p>
+                </div>
               </div>
-              <div>
-                <h2>Confirm Credential Reset</h2>
-                <p>This administrative action will immediately alter authentication credentials.</p>
-              </div>
-            </div>
 
-            <div className="admin-confirm-body">
-              <div className="admin-confirm-summary-box">
-                <div className="admin-confirm-row">
-                  <span>Target Student:</span>
-                  <strong>{matchedAccount.name}</strong>
+              <div className="admin-confirm-body">
+                <div className="admin-confirm-summary-box">
+                  <div className="admin-confirm-row">
+                    <span>Target Student:</span>
+                    <strong>{matchedAccount.name}</strong>
+                  </div>
+                  <div className="admin-confirm-row">
+                    <span>Student ID:</span>
+                    <strong>{matchedAccount.identifier}</strong>
+                  </div>
+                  <div className="admin-confirm-row">
+                    <span>New Credential:</span>
+                    <strong>Their mobile number</strong>
+                  </div>
                 </div>
-                <div className="admin-confirm-row">
-                  <span>Student ID:</span>
-                  <strong>{matchedAccount.identifier}</strong>
-                </div>
-                <div className="admin-confirm-row">
-                  <span>New Credential:</span>
-                  <strong className="font-mono text-amber-800">{dobPassword}</strong>
-                </div>
+                <p className="admin-confirm-disclaimer">
+                  Their current password stops working and they are signed out everywhere. Confirm who you are talking to before sharing the new one.
+                </p>
               </div>
-              <p className="admin-confirm-disclaimer">
-                The student will authenticate using this Date of Birth on their next login.
-              </p>
-            </div>
 
-            <div className="admin-confirm-actions">
-              <button
-                type="button"
-                className="secondary-btn"
-                onClick={() => setShowConfirmModal(false)}
-                disabled={isSubmitting}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="primary-btn danger-override"
-                onClick={handleExecuteReset}
-                disabled={isSubmitting}
-              >
-                <KeyRound size={16} />
-                <span>Confirm &amp; Overwrite Password</span>
-              </button>
+              <div className="admin-confirm-actions">
+                <button
+                  type="button"
+                  className="secondary-btn"
+                  onClick={() => setShowConfirmModal(false)}
+                  disabled={isSubmitting}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="primary-btn danger-override"
+                  onClick={handleExecuteReset}
+                  disabled={isSubmitting}
+                >
+                  <KeyRound size={16} />
+                  <span>Confirm &amp; Overwrite Password</span>
+                </button>
+              </div>
             </div>
           </div>
         </OverlayPortal>

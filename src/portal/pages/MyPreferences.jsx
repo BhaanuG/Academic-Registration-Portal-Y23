@@ -2,29 +2,27 @@ import { useRef, useState, useMemo, useEffect } from "react";
 import { toPng } from "html-to-image";
 import PageHeading from "../components/common/PageHeading";
 import { buckets, componentNames, faculty, sectionBase, sectionFor, getFacultyOptionsForSubject } from "../services/academicData";
+import { useAutoClear } from "../hooks/useAutoClear";
+import { request } from "../services/request";
+import { finalizeRegistration, getRegistration, reopenRegistration } from "../services/registrationService";
 import { CheckCircle2, Download, Layers, ShieldCheck, Check, Trash2, Edit3, Lock, RotateCcw } from "lucide-react";
 
 export default function MyPreference({ studentId, selections = {}, setSelections, prefs = {}, setPrefs, cluster }) {
   const tableRef = useRef(null);
   const [downloadState, setDownloadState] = useState("idle");
-  const [finalization, setFinalization] = useState({ status: "EDITABLE", finalized_at: null });
+  const [finalization, setFinalization] = useState(() => getRegistration(studentId).finalization);
   const [actionNotice, setActionNotice] = useState("");
+  const [actionError, setActionError] = useState("");
+  useAutoClear(actionNotice, () => setActionNotice(""));
+  useAutoClear(actionError, () => setActionError(""));
   const [studentBuckets, setStudentBuckets] = useState(null);
 
-  // Load finalization status and student eligible buckets from backend database
+  // Load the student's eligible buckets from the server
   useEffect(() => {
     if (!studentId) return;
-    Promise.all([
-      fetch(`/portal-api/finalization-status?studentId=${studentId}`).then((r) => r.json()),
-      fetch(`/portal-api/student-eligible-buckets?studentId=${studentId}`).then((r) => r.json()),
-    ])
-      .then(([fRes, bRes]) => {
-        if (fRes.ok && fRes.data) {
-          setFinalization(fRes.data);
-        }
-        if (bRes.ok && bRes.data && bRes.data.length > 0) {
-          setStudentBuckets(bRes.data);
-        }
+    request(`student-eligible-buckets?studentId=${studentId}`)
+      .then((bRes) => {
+        if (bRes.data && bRes.data.length > 0) setStudentBuckets(bRes.data);
       })
       .catch(() => {});
   }, [studentId]);
@@ -52,46 +50,29 @@ export default function MyPreference({ studentId, selections = {}, setSelections
 
   const handleFinalize = async () => {
     if (!studentId) return;
+    setActionError("");
     try {
-      const res = await fetch("/portal-api/finalize-preferences", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ studentId }),
-      });
-      const data = await res.json();
-      if (data.ok) {
-        setFinalization({ status: "FINALIZED", finalized_at: new Date().toISOString() });
-        setActionNotice("Preferences finalized. Use this reference when registering in the official college system.");
-        setTimeout(() => setActionNotice(""), 5000);
-      }
-    } catch {
-      setActionNotice("Unable to finalize preferences at this time.");
-      setTimeout(() => setActionNotice(""), 4000);
+      setFinalization(await finalizeRegistration(studentId));
+      setActionNotice("Preferences finalized. Use this reference when registering in the official college system.");
+    } catch (err) {
+      setActionError(err.message);
     }
   };
 
   const handleReopen = async () => {
     if (!studentId) return;
+    setActionError("");
     try {
-      const res = await fetch("/portal-api/reopen-preferences", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ studentId }),
-      });
-      const data = await res.json();
-      if (data.ok) {
-        setFinalization({ status: "REOPENED", finalized_at: null });
-        setActionNotice("Preferences reopened. You can now modify your selections.");
-        setTimeout(() => setActionNotice(""), 5000);
-      }
-    } catch {
-      setActionNotice("Unable to reopen preferences at this time.");
-      setTimeout(() => setActionNotice(""), 4000);
+      setFinalization(await reopenRegistration(studentId));
+      setActionNotice("Preferences reopened. You can now modify your selections.");
+    } catch (err) {
+      setActionError(err.message);
     }
   };
 
-  const handleDeleteCoursePreference = async (bucketId, courseCode) => {
+  const handleDeleteCoursePreference = (bucketId, courseCode) => {
     if (isFinalized) return;
+    // The new full state is autosaved; nothing to delete separately.
     if (setSelections) {
       setSelections((curr) => {
         const next = { ...curr };
@@ -99,26 +80,10 @@ export default function MyPreference({ studentId, selections = {}, setSelections
         return next;
       });
     }
-
-    // Delete in database
-    try {
-      await fetch("/portal-api/delete-subject-selection", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ studentId, bucketId }),
-      });
-      if (courseCode) {
-        await fetch("/portal-api/delete-faculty-preference", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ studentId, courseCode }),
-        });
-      }
-      setActionNotice(`Course preference for ${bucketId} removed.`);
-      setTimeout(() => setActionNotice(""), 4000);
-    } catch {
-      // Handled silently
+    if (courseCode && setPrefs) {
+      setPrefs((curr) => Object.fromEntries(Object.entries(curr).filter(([key]) => !key.startsWith(`${courseCode}-`))));
     }
+    setActionNotice(`Course preference for ${bucketId} removed.`);
   };
 
   const rows = useMemo(() => {
@@ -317,6 +282,14 @@ export default function MyPreference({ studentId, selections = {}, setSelections
           <CheckCircle2 size={18} />
           <div className="admin-feedback-body">
             <strong>{actionNotice}</strong>
+          </div>
+        </div>
+      )}
+
+      {actionError && (
+        <div className="admin-feedback-banner feedback-error mb-4" role="alert">
+          <div className="admin-feedback-body">
+            <strong>{actionError}</strong>
           </div>
         </div>
       )}

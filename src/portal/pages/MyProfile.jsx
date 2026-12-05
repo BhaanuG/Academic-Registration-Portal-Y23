@@ -1,25 +1,20 @@
-import { useEffect, useState, useRef } from "react";
-import DatePicker from "../components/common/DatePicker";
+import { useEffect, useMemo, useState, useRef } from "react";
 import PageHeading from "../components/common/PageHeading";
 import PasswordInput from "../components/common/PasswordInput";
-import { passwordsMatch } from "../utils/validation";
-import {
-  hasCustomPassword,
-  getCustomPassword,
-  setCustomPassword,
-  getRememberedDateOfBirth,
-} from "../services/authService";
+import PasswordRules from "../components/common/PasswordRules";
+import { useAutoClear } from "../hooks/useAutoClear";
+import { passwordsMatch, weakPassword } from "../utils/validation";
+import { request } from "../services/request";
+import { findStudentById } from "../services/studentData";
 import { Check, CheckCircle2, Lock, Shield, User, KeyRound, AlertCircle, Eye, EyeOff, Loader2 } from "lucide-react";
 
 export default function Profile({ studentId }) {
-  const [profile, setProfile] = useState(null);
   const [email] = useState(studentId ? `${studentId}@kluniversity.in` : "");
-  const [personalEmail, setPersonalEmail] = useState("");
-  const [mobile, setMobile] = useState("");
   const [passwordMessage, setPasswordMessage] = useState("");
   const [passwordStatus, setPasswordStatus] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
-  const [currentDob, setCurrentDob] = useState("");
+  const [isUpdating, setIsUpdating] = useState(false);
+  useAutoClear(passwordMessage, () => setPasswordMessage(""));
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
@@ -60,13 +55,8 @@ export default function Profile({ studentId }) {
 
     setAadhaarLoading(true);
     try {
-      const res = await fetch("/portal-api/reveal-student-credential", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ studentId: profile?.rollNumber || studentId, field: "aadhaar" }),
-      });
-      const data = await res.json();
-      if (data.ok && data.value) {
+      const data = await request("reveal-student-credential", { method: "POST", body: { studentId, field: "aadhaar" } });
+      if (data.value) {
         setRevealedAadhaar(data.value);
         if (aadhaarTimerRef.current) clearTimeout(aadhaarTimerRef.current);
         aadhaarTimerRef.current = setTimeout(() => {
@@ -89,13 +79,8 @@ export default function Profile({ studentId }) {
 
     setApaarLoading(true);
     try {
-      const res = await fetch("/portal-api/reveal-student-credential", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ studentId: profile?.rollNumber || studentId, field: "apaar" }),
-      });
-      const data = await res.json();
-      if (data.ok && data.value) {
+      const data = await request("reveal-student-credential", { method: "POST", body: { studentId, field: "apaar" } });
+      if (data.value) {
         setRevealedApaar(data.value);
         if (apaarTimerRef.current) clearTimeout(apaarTimerRef.current);
         apaarTimerRef.current = setTimeout(() => {
@@ -118,13 +103,8 @@ export default function Profile({ studentId }) {
 
     setParentPhoneLoading(true);
     try {
-      const res = await fetch("/portal-api/reveal-student-credential", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ studentId: profile?.rollNumber || studentId, field: "parent_phone" }),
-      });
-      const data = await res.json();
-      if (data.ok && data.value) {
+      const data = await request("reveal-student-credential", { method: "POST", body: { studentId, field: "parent_phone" } });
+      if (data.value) {
         setRevealedParentPhone(data.value);
         if (parentPhoneTimerRef.current) clearTimeout(parentPhoneTimerRef.current);
         parentPhoneTimerRef.current = setTimeout(() => {
@@ -147,13 +127,8 @@ export default function Profile({ studentId }) {
 
     setCounselorMobileLoading(true);
     try {
-      const res = await fetch("/portal-api/reveal-student-credential", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ studentId: profile?.rollNumber || studentId, field: "counselor_mobile" }),
-      });
-      const data = await res.json();
-      if (data.ok && data.value) {
+      const data = await request("reveal-student-credential", { method: "POST", body: { studentId, field: "counselor_mobile" } });
+      if (data.value) {
         setRevealedCounselorMobile(data.value);
         if (counselorMobileTimerRef.current) clearTimeout(counselorMobileTimerRef.current);
         counselorMobileTimerRef.current = setTimeout(() => {
@@ -167,93 +142,64 @@ export default function Profile({ studentId }) {
     }
   };
 
-  const [hasCustomPwd, setHasCustomPwd] = useState(() => hasCustomPassword(studentId));
-
-  // Keep hasCustomPwd in sync whenever studentId changes or after an update
-  useEffect(() => {
-    setHasCustomPwd(hasCustomPassword(studentId));
+  // The profile arrives with sign-in; Aadhaar and APAAR numbers are masked until revealed.
+  const profile = useMemo(() => {
+    const s = findStudentById(studentId);
+    if (!s) return null;
+    return {
+      name: s.name,
+      rollNumber: s.student_id,
+      department: `${s.program || 'CSE'} · Computer Science & Engineering`,
+      specialization: s.specialization || "Not verified",
+      batch: "2023–2027",
+      term: "Fourth Year · Semester 8 (2026–27 EVEN)",
+      gender: s.gender || "—",
+      dateOfBirth: s.date_of_birth || "—",
+      aadhaarNumber: s.aadhaar_number || "—",
+      apaarNumber: s.apaar_number || "—",
+      residencyStatus: s.residency_status || "—",
+      parentName: s.parent_name || "—",
+      parentPhoneNumber: s.parent_phone_number || "—",
+      counselorName: s.counselor_name || "—",
+      counselorMobile: s.counselor_mobile || "—",
+      counselorEmail: s.counselor_email || "—",
+    };
   }, [studentId]);
-
-  useEffect(() => {
-    if (!studentId) return;
-    fetch(`/portal-api/student-profile?studentId=${studentId}`)
-      .then((r) => r.json())
-      .then((res) => {
-        if (res.ok && res.data) {
-          const s = res.data;
-          setProfile({
-            name: s.name,
-            rollNumber: s.student_id,
-            department: `${s.program || 'CSE'} · Computer Science & Engineering`,
-            specialization: s.specialization || "Not verified",
-            batch: "2023–2027",
-            term: "Fourth Year · Semester 8 (2026–27 EVEN)",
-            gender: s.gender || "—",
-            dateOfBirth: s.date_of_birth || "—",
-            aadhaarNumber: s.aadhaar_number || "—",
-            apaarNumber: s.apaar_number || s.aapaar_number || s.apaarNumber || s.aapaarNumber || "—",
-            residencyStatus: s.residency_status || "—",
-            parentName: s.parent_name || "—",
-            parentPhoneNumber: s.parent_phone_number || "—",
-            counselorName: s.counselor_name || "—",
-            counselorMobile: s.counselor_mobile || "—",
-            counselorEmail: s.counselor_email || "—",
-          });
-          setPersonalEmail(s.personal_email || `${s.student_id}@kluniversity.in`);
-          setMobile(s.mobile_number || "—");
-        }
-      })
-      .catch((err) => console.error("Error loading student profile in MyProfile:", err));
-  }, [studentId]);
+  const mobile = findStudentById(studentId)?.mobile_number || "—";
 
   const handlePasswordSubmit = async (e) => {
     e.preventDefault();
+    setIsUpdating(true);
+    setPasswordStatus("");
+    setPasswordMessage("");
 
-    // Verify current credential
-    if (hasCustomPwd) {
-      const activePwd = getCustomPassword(studentId);
-      if (activePwd && currentPassword !== activePwd) {
+    try {
+      if (!passwordsMatch(newPassword, confirmPassword)) {
         setPasswordStatus("error");
-        setPasswordMessage("Current password entered is incorrect.");
+        setPasswordMessage("New passwords do not match.");
         return;
       }
-    } else {
-      const registeredDob = profile?.dateOfBirth || getRememberedDateOfBirth(studentId) || "2005-01-01";
-      if (!currentDob) {
-        setPasswordStatus("error");
-        setPasswordMessage("Please select your current registered Date of Birth.");
-        return;
-      }
-      // Allow verification against either the student's registered DOB or the universal default 2005-01-01
-      if (currentDob !== registeredDob && currentDob !== "2005-01-01") {
-        setPasswordStatus("error");
-        setPasswordMessage("Current Date of Birth does not match your official record or default credential (01 Jan 2005).");
-        return;
-      }
-    }
 
-    if (!newPassword || newPassword.length < 8) {
+      const problem = weakPassword(newPassword);
+      if (problem) {
+        setPasswordStatus("error");
+        setPasswordMessage(problem);
+        return;
+      }
+
+      await request("auth", { method: "PUT", body: { currentPassword, newPassword } });
+
+      setCurrentPassword("");
+      setNewPassword("");
+      setConfirmPassword("");
+      setPasswordStatus("success");
+      setPasswordMessage("Password updated successfully. Use your new password the next time you sign in.");
+    } catch (err) {
       setPasswordStatus("error");
-      setPasswordMessage("New password must be at least 8 characters long.");
-      return;
+      setPasswordMessage(err.message);
+    } finally {
+      setIsUpdating(false);
     }
-
-    if (!passwordsMatch(newPassword, confirmPassword)) {
-      setPasswordStatus("error");
-      setPasswordMessage("New passwords do not match.");
-      return;
-    }
-
-    // Save custom password
-    setCustomPassword(studentId, newPassword);
-    setHasCustomPwd(true);
-
-    setCurrentPassword("");
-    setCurrentDob("");
-    setNewPassword("");
-    setConfirmPassword("");
-    setPasswordStatus("success");
-    setPasswordMessage("Password updated successfully. Your new password is now active and can be used immediately.");
   };
 
   return (
@@ -477,34 +423,20 @@ export default function Profile({ studentId }) {
             </div>
 
             <p className="security-desc">
-              Ensure your account is protected with a secure password containing at least 8 characters.
+              Changing your password is optional. Your first password is your registered mobile number. Portal administrators can see the password you set here so they can help you sign in, so do not use one from your email, ERP or any other account.
             </p>
 
             <form className="security-form" onSubmit={handlePasswordSubmit}>
-              {hasCustomPwd ? (
-                <div className="field-block">
-                  <span className="field-label">Current Password</span>
-                  <PasswordInput
-                    value={currentPassword}
-                    onChange={(event) => setCurrentPassword(event.target.value)}
-                    autoComplete="current-password"
-                    placeholder="Enter current password"
-                    required
-                  />
-                </div>
-              ) : (
-                <div className="field-block">
-                  <span className="field-label">Current Credential (Date of Birth)</span>
-                  <DatePicker
-                    label="Current Registered DOB"
-                    value={currentDob}
-                    onChange={setCurrentDob}
-                  />
-                  <small className="field-help-text">
-                    Verify your current default credential using the calendar
-                  </small>
-                </div>
-              )}
+              <div className="field-block">
+                <span className="field-label">Current Password</span>
+                <PasswordInput
+                  value={currentPassword}
+                  onChange={(event) => setCurrentPassword(event.target.value)}
+                  autoComplete="current-password"
+                  placeholder="Enter current password"
+                  required
+                />
+              </div>
 
               <div className="field-block">
                 <span className="field-label">New Password</span>
@@ -516,6 +448,7 @@ export default function Profile({ studentId }) {
                   placeholder="Minimum 8 characters"
                   required
                 />
+                <PasswordRules password={newPassword} />
               </div>
 
               <div className="field-block">
@@ -537,8 +470,8 @@ export default function Profile({ studentId }) {
                 </div>
               )}
 
-              <button type="submit" className="primary-btn w-full">
-                <span>Update Password</span>
+              <button type="submit" className="primary-btn w-full" disabled={isUpdating}>
+                <span>{isUpdating ? "Updating Password…" : "Update Password"}</span>
               </button>
             </form>
           </section>

@@ -1,4 +1,4 @@
-import { useState, useMemo, useEffect, useRef } from "react";
+import { useState, useMemo, useEffect } from "react";
 import {
   Pencil,
   Plus,
@@ -8,15 +8,12 @@ import {
   ArrowUpDown,
   UserRound,
   X,
-  Upload,
-  FileSpreadsheet,
-  CheckCircle2,
-  AlertCircle,
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
-import { componentNames, buckets } from "../../services/academicData";
-import { extractTextFromFile, toTitleCase } from "../../utils/validation";
+import { componentNames } from "../../services/academicData";
+import { toTitleCase } from "../../utils/validation";
+import Select from "../../components/common/Select";
 import OverlayPortal from "../../components/common/OverlayPortal";
 
 export default function FacultyPage({
@@ -25,7 +22,6 @@ export default function FacultyPage({
   onAdd,
   onEdit,
   onDelete,
-  onImportRecords,
   loading,
   status,
 }) {
@@ -65,25 +61,6 @@ export default function FacultyPage({
   // Pagination states to eliminate lag for 11,000+ faculty records
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(25);
-
-  // Import Modal & Processing States
-  const [showImportModal, setShowImportModal] = useState(false);
-  const [importText, setImportText] = useState("");
-  const [importStatus, setImportStatus] = useState(null);
-  const fileInputRef = useRef(null);
-
-  useEffect(() => {
-    const handleKeyDown = (e) => {
-      if (e.key === "Escape") {
-        setSelectedFaculty(null);
-        setShowImportModal(false);
-      }
-    };
-    if (selectedFaculty || showImportModal) {
-      window.addEventListener("keydown", handleKeyDown);
-      return () => window.removeEventListener("keydown", handleKeyDown);
-    }
-  }, [selectedFaculty, showImportModal]);
 
   // Reset page when filter changes
   useEffect(() => {
@@ -181,254 +158,6 @@ export default function FacultyPage({
 
   const hasActiveFilters = searchQuery || componentFilter !== "all" || courseFilter !== "all";
 
-  // Course title lookup dictionary from curriculum buckets
-  const courseLookup = useMemo(() => {
-    const map = {
-      "24SDCS03": "SOA Programming and Microservices",
-      "24SDCS08": "Cloud Native Development",
-      "24CS3105": "Information Assurance and Security",
-      "24CS3110": "Computer Networks",
-      "24CS3215": "Compiler Design and Automata",
-      "24CS3220": "Distributed Systems and Cloud Computing",
-      "24AI3101": "Deep Learning and Neural Architectures",
-      "24AI3102": "Natural Language Processing",
-      "24AI3203": "Computer Vision & Visual Analytics",
-      "24CY3101": "Network Defense and Countermeasures",
-      "24CY3102": "Ethical Hacking and Penetration Testing",
-      "24CY3203": "Cloud Security & Governance",
-      "24DS3101": "Big Data Engineering and Analytics",
-      "24DS3102": "Predictive Modeling and Statistical Learning",
-      "24DS3203": "Data Visualization & Business Storytelling",
-      "24UC0008": "Indian Constitution & Universal Human Values",
-      "24UC0009": "Design Thinking and Innovation",
-      "24UC0010": "Professional Ethics and Human Values",
-      "23IE4053R": "Term Paper / Academic Research Project",
-      "23IE4055A": "Seminar & Technical Presentation",
-      "23IE4057A": "Comprehensive Viva Voce",
-      "23UC0026": "Social Immersive Learning Project",
-    };
-    buckets.forEach((b) => {
-      b.subjects.forEach((s) => {
-        map[s.code] = s.name;
-      });
-    });
-    return map;
-  }, []);
-
-  /**
-   * High-Fidelity Faculty Ingestion Parser
-   * Accurately parses Emp ID, Faculty Name, Course Code, Course Name, Components.
-   */
-  const processFacultyData = (rawText) => {
-    if (!rawText || !rawText.trim()) {
-      setImportStatus({ type: "error", message: "Please paste faculty data or upload a file." });
-      return;
-    }
-
-    const lines = rawText
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter(Boolean);
-
-    if (lines.length === 0) {
-      setImportStatus({ type: "error", message: "No text data detected to parse." });
-      return;
-    }
-
-    const parsedRecords = [];
-    let isHeader = true;
-
-    for (let i = 0; i < lines.length; i++) {
-      const line = lines[i];
-
-      // Handle CSV, TSV, or pipes/spaces
-      let parts = line.includes("\t")
-        ? line.split("\t").map((p) => p.trim())
-        : line.includes(",")
-        ? line.split(",").map((p) => p.trim().replace(/^["']|["']$/g, ""))
-        : line.split(/\s{2,}|\s*\|\s*/).map((p) => p.trim());
-
-      parts = parts.filter((p) => p !== undefined && p !== "");
-      if (parts.length === 0) continue;
-
-      // Header row check
-      const firstCol = parts[0]?.toLowerCase().replace(/[^a-z]/g, "");
-      if (
-        isHeader &&
-        (firstCol === "slno" ||
-          firstCol === "sno" ||
-          firstCol === "empid" ||
-          firstCol === "name" ||
-          firstCol === "faculty" ||
-          firstCol === "facultyname" ||
-          firstCol === "coursecode")
-      ) {
-        isHeader = false;
-        continue;
-      }
-      isHeader = false;
-
-      // Drop serial number if column 0 is just an index (1, 2, 3...)
-      if (/^\d{1,5}$/.test(parts[0]) && parts.length > 1) {
-        if (
-          parts[1].toUpperCase().startsWith("KLEF") ||
-          /^\d{4,6}$/.test(parts[1]) ||
-          /^[a-zA-Z\s.]+$/.test(parts[1])
-        ) {
-          parts = parts.slice(1);
-        }
-      }
-
-      if (parts.length < 2) continue;
-
-      let facultyName = "";
-      let employeeId = "";
-      let courseCode = "";
-      let courseName = "";
-      let section = "";
-      let components = [];
-      let designation = "Assistant Professor";
-      let department = "Computer Science & Engineering";
-
-      const remainingTokens = [];
-
-      for (let pIdx = 0; pIdx < parts.length; pIdx++) {
-        const val = parts[pIdx];
-
-        // 1. Employee ID: KLEF prefix or 4-6 digits
-        if (!employeeId && (val.toUpperCase().startsWith("KLEF") || /^\d{4,6}$/.test(val))) {
-          employeeId = val.toUpperCase().startsWith("KLEF") ? val.toUpperCase() : `KLEF${val}`;
-          continue;
-        }
-
-        // 2. Course Code: e.g. 24CS3105, 24SDCS03, 23IE4053R, 24AI3101, 23UC0026
-        if (!courseCode && /^\d{2}[A-Z]{2,4}\d{3,4}[A-Z]?$/i.test(val)) {
-          courseCode = val.toUpperCase();
-          continue;
-        }
-
-        // 3. Section: "Sec 12", "Section 5", or simple integer section
-        if (!section && (/^(sec|section)\s*#?\d+/i.test(val) || (/^\d{1,3}$/.test(val) && Number(val) <= 100))) {
-          section = val.replace(/\D/g, "") || "1";
-          continue;
-        }
-
-        // 4. Component: L, T, P, S or combinations like L+T, L, P
-        if (components.length === 0 && /^[LTPSltps\s,+/&]+$/.test(val) && val.length <= 10) {
-          const extracted = val.toUpperCase().match(/[LTPS]/g);
-          if (extracted && extracted.length > 0) {
-            components = Array.from(new Set(extracted));
-            continue;
-          }
-        }
-
-        // 5. Department detection
-        if (/computer|engineering|science|cse|ece|mechanical/i.test(val)) {
-          department = val;
-          continue;
-        }
-
-        remainingTokens.push(val);
-      }
-
-      // Check remaining tokens for Course Name and Faculty Name
-      for (let t of remainingTokens) {
-        if (!courseName && (courseLookup[courseCode] || /system|network|assurance|security|cloud|deep|learning|project|seminar|viva/i.test(t))) {
-          courseName = t;
-        } else if (!facultyName) {
-          facultyName = t;
-        }
-      }
-
-      // If no employee ID found, generate consistent ID
-      if (!employeeId) {
-        employeeId = `KLEF${Math.floor(1000 + (i % 8999))}`;
-      }
-
-      // If no faculty name, set clean title
-      if (!facultyName) {
-        facultyName = `Dr. Faculty ${employeeId.replace("KLEF", "")}`;
-      }
-      facultyName = toTitleCase(facultyName.replace(/KLEF\d+/gi, "").trim());
-      if (!facultyName) facultyName = `Dr. Faculty ${employeeId.replace("KLEF", "")}`;
-
-      // Resolve Course Code & Course Name
-      if (!courseCode) {
-        courseCode = "24CS3105";
-      }
-      if (!courseName || courseName === `${courseCode} Course`) {
-        courseName = courseLookup[courseCode] || "Information Assurance and Security";
-      }
-      courseName = toTitleCase(courseName);
-
-      // Section
-      if (!section) {
-        const hash = (employeeId + courseCode).split("").reduce((acc, char) => acc + char.charCodeAt(0), 0);
-        section = String((hash % 50) + 1);
-      }
-
-      // Components default
-      if (components.length === 0) {
-        components = ["L"];
-      }
-
-      parsedRecords.push({
-        id: `fac-imported-${Date.now()}-${i}`,
-        facultyName,
-        employeeId,
-        courseCode,
-        courseName,
-        section,
-        component: components,
-        designation: toTitleCase(designation),
-        department: toTitleCase(department),
-        updatedAt: new Date().toISOString(),
-      });
-    }
-
-    if (parsedRecords.length === 0) {
-      setImportStatus({
-        type: "error",
-        message: "Could not parse valid faculty allocations. Please check the file formatting.",
-      });
-      return;
-    }
-
-    if (onImportRecords) {
-      onImportRecords(parsedRecords);
-    }
-
-    setImportStatus({
-      type: "success",
-      message: `Successfully organized and imported ${parsedRecords.length} faculty allocation(s).`,
-    });
-    setImportText("");
-    setTimeout(() => {
-      setShowImportModal(false);
-      setImportStatus(null);
-    }, 1500);
-  };
-
-  const handleFileUpload = async (e) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    try {
-      setImportStatus({ type: "info", message: `Processing ${file.name}...` });
-      const content = await extractTextFromFile(file);
-      if (content) {
-        setImportText(content);
-        processFacultyData(content);
-      } else {
-        setImportStatus({ type: "error", message: "No readable content extracted from file." });
-      }
-    } catch (err) {
-      setImportStatus({ type: "error", message: `Failed to read file: ${err.message}` });
-    } finally {
-      if (fileInputRef.current) fileInputRef.current.value = "";
-    }
-  };
-
   return (
     <section className="admin-records-container">
       {/* Page Header */}
@@ -441,18 +170,6 @@ export default function FacultyPage({
           </p>
         </div>
         <div className="admin-header-actions">
-          <button
-            type="button"
-            className="secondary-btn"
-            onClick={() => {
-              setImportText("");
-              setImportStatus(null);
-              setShowImportModal(true);
-            }}
-          >
-            <Upload size={16} />
-            <span>Import Data</span>
-          </button>
           <button type="button" className="primary-btn" onClick={onAdd}>
             <Plus size={16} />
             <span>Allocate Faculty</span>
@@ -482,7 +199,7 @@ export default function FacultyPage({
           )}
         </div>
 
-        <select
+        <Select
           className="admin-filter-select"
           value={componentFilter}
           onChange={(e) => setComponentFilter(e.target.value)}
@@ -492,9 +209,9 @@ export default function FacultyPage({
           <option value="T">Tutorial (T)</option>
           <option value="P">Practical (P)</option>
           <option value="S">Skilling (S)</option>
-        </select>
+        </Select>
 
-        <select
+        <Select
           className="admin-filter-select"
           value={courseFilter}
           onChange={(e) => setCourseFilter(e.target.value)}
@@ -505,7 +222,7 @@ export default function FacultyPage({
               {c}
             </option>
           ))}
-        </select>
+        </Select>
 
         <div className="admin-filter-meta">
           {hasActiveFilters && (
@@ -688,7 +405,7 @@ export default function FacultyPage({
 
                   {/* 6. SECTION */}
                   <td style={{ textAlign: "center" }} onClick={(e) => handleRowClick(record, e)} className="clickable-td">
-                    <span className="admin-section-pill">Sec {record.section}</span>
+                    <span className="admin-section-pill">Sec {String(record.section).replace(/^S-?/i, "")}</span>
                   </td>
 
                   {/* 7. COMPONENT */}
@@ -754,7 +471,7 @@ export default function FacultyPage({
           <div className="pagination-controls">
             <div className="page-size-picker">
               <span>Show</span>
-              <select
+              <Select
                 value={pageSize}
                 onChange={(e) => setPageSize(Number(e.target.value))}
                 className="page-select"
@@ -763,7 +480,7 @@ export default function FacultyPage({
                 <option value={50}>50</option>
                 <option value={100}>100</option>
                 <option value={200}>200</option>
-              </select>
+              </Select>
               <span>per page</span>
             </div>
 
@@ -794,115 +511,6 @@ export default function FacultyPage({
             </div>
           </div>
         </div>
-      )}
-
-      {/* Bulk Import Modal - Positioned Top & Zero Blur via OverlayPortal */}
-      {showImportModal && (
-        <OverlayPortal
-          isOpen={showImportModal}
-          onClose={() => setShowImportModal(false)}
-          className="admin-modal-backdrop"
-        >
-          <div
-            className="admin-modal"
-            style={{ maxWidth: "640px" }}
-            role="dialog"
-            aria-modal="true"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <header>
-              <div>
-                <span className="kicker">Automated Curriculum Ingestion</span>
-                <h2>Import &amp; Organize Faculty Data</h2>
-              </div>
-              <button aria-label="Close dialog" onClick={() => setShowImportModal(false)}>
-                <X size={18} />
-              </button>
-            </header>
-
-            <div className="p-6 flex flex-col gap-4">
-              <p className="text-sm text-slate-600 leading-relaxed">
-                Upload an <strong>Excel (.xlsx, .xls), PDF (.pdf), CSV, or TSV file</strong>, or paste faculty records below.
-                The platform automatically organizes Employee IDs, formats names in Title Case, resolves curriculum course codes,
-                assigns sections, and structures teaching components (L, T, P, S).
-              </p>
-
-              {/* File Upload Box */}
-              <div
-                className="border-2 border-dashed border-slate-300 rounded-lg p-5 flex flex-col items-center justify-center gap-2 bg-slate-50 hover:bg-slate-100 transition-colors cursor-pointer text-center"
-                onClick={() => fileInputRef.current?.click()}
-              >
-                <FileSpreadsheet size={28} className="text-blue-600" />
-                <span className="text-sm font-semibold text-slate-800">
-                  Click to select Excel (.xlsx/.xls), PDF, or CSV file
-                </span>
-                <span className="text-xs text-slate-500">Supports Excel spreadsheets, PDF course allocations, and CSV/TSV rosters</span>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept=".xlsx,.xls,.pdf,.csv,.tsv,.txt"
-                  className="hidden"
-                  onChange={handleFileUpload}
-                />
-              </div>
-
-              {/* Paste Text Area */}
-              <div className="flex flex-col gap-1.5">
-                <label className="text-xs font-bold uppercase tracking-wider text-slate-600">
-                  Or Paste Faculty Allocations:
-                </label>
-                <textarea
-                  rows={5}
-                  value={importText}
-                  onChange={(e) => setImportText(e.target.value)}
-                  placeholder={`Examples of auto-recognized formats:
-1, KLEF8339, Dr. K. Ramanathan, 24CS3105, Sec 12, L+T
-KLEF7231, Prof. V. Sunitha, 24SDCS03, 5, L, S`}
-                  className="font-mono text-xs p-3 border border-slate-300 rounded-md bg-white focus:outline-none focus:border-blue-500"
-                />
-              </div>
-
-              {/* Status Banner */}
-              {importStatus && (
-                <div
-                  className={`p-3 rounded-md flex items-center gap-2 text-xs font-semibold ${
-                    importStatus.type === "success"
-                      ? "bg-green-50 text-green-800 border border-green-200"
-                      : importStatus.type === "info"
-                      ? "bg-blue-50 text-blue-800 border border-blue-200"
-                      : "bg-red-50 text-red-800 border border-red-200"
-                  }`}
-                >
-                  {importStatus.type === "success" ? (
-                    <CheckCircle2 size={16} />
-                  ) : (
-                    <AlertCircle size={16} />
-                  )}
-                  <span>{importStatus.message}</span>
-                </div>
-              )}
-
-              <div className="flex items-center justify-end gap-3 mt-2 pt-3 border-t border-slate-200">
-                <button
-                  type="button"
-                  className="secondary-btn"
-                  onClick={() => setShowImportModal(false)}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  className="primary-btn"
-                  disabled={!importText.trim()}
-                  onClick={() => processFacultyData(importText)}
-                >
-                  <Upload size={15} />
-                  <span>Parse &amp; Import Faculty</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        </OverlayPortal>
       )}
 
       {/* Faculty Detail View - Positioned via OverlayPortal directly to body */}
@@ -949,7 +557,7 @@ KLEF7231, Prof. V. Sunitha, 24SDCS03, 5, L, S`}
                   </div>
                   <div>
                     <dt>Class Section</dt>
-                    <dd>Section {selectedFaculty.section}</dd>
+                    <dd>Section {String(selectedFaculty.section).replace(/^S-?/i, "")}</dd>
                   </div>
                   <div>
                     <dt>Components</dt>
