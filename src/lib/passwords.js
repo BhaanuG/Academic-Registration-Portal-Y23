@@ -38,7 +38,7 @@ const lastTenDigits = (mobileNumber) => String(mobileNumber || '').replace(/\D/g
 
 /** The student's password if it is still their mobile number, else null. */
 export async function currentNumberPassword(student) {
-  const number = lastTenDigits(student.mobileNumber)
+  const number = lastTenDigits(student.mobile_number)
   return number.length === 10 && student.passwordHash && (await verifyPassword(number, student.passwordHash)) ? number : null
 }
 
@@ -83,7 +83,7 @@ export async function readStudentPassword(student) {
  * Returns the new password with the update that stores it, or null if the password stays.
  */
 export async function passwordForNewNumber(student, mobileNumber) {
-  const [before, after] = [lastTenDigits(student.mobileNumber), lastTenDigits(mobileNumber)]
+  const [before, after] = [lastTenDigits(student.mobile_number), lastTenDigits(mobileNumber)]
   if (after.length !== 10 || after === before) return null
   if (before.length === 10 && student.passwordHash && !(await currentNumberPassword(student))) return null
   const { password, fields } = await issueFirstPassword(after)
