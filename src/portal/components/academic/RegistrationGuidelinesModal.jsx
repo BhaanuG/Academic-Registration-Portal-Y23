@@ -112,7 +112,7 @@ export default function RegistrationGuidelinesModal({ studentId, onAgree, initia
             <div className="guideline-item">
               <span className="guideline-num">8</span>
               <p className="guideline-content">
-                For account security, please change your default password in the <strong>My Profile</strong> page.
+                For account security, please <strong>change your default password</strong> in the <strong>My Profile</strong> page.
               </p>
             </div>
           </div>
