@@ -18,7 +18,7 @@ We strive to conform to the **Web Content Accessibility Guidelines (WCAG) 2.1 Le
 ## Built-In Accessibility Features
 
 1. **Keyboard Navigability & Focus Management**:
-   - Focus states feature visible high-contrast focus rings (`focus-visible: ring-2`).
+   - Focus states feature visible high-contrast focus rings (`focus-visible:ring-2`).
    - Modal overlays (`RegistrationGuidelinesModal`, `RecordModal`) automatically capture and trap focus until dismissed, and support instant closure via the `Escape` key.
 2. **Color Independence**:
    - Statuses (e.g. `FINALIZED`, `EDITABLE`, `Mandatory`, `Prescribed`) are accompanied by textual labels and geometric icons, never relying on color alone.
