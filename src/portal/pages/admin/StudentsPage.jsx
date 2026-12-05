@@ -602,9 +602,13 @@ export default function StudentsPage({
                   {/* 4. FACULTY COUNSELOR */}
                   <td onClick={(e) => handleRowClick(student, e)} className="clickable-cell">
                     <div>
-                      <span className="student-primary-name">{student.counselorName || "Not Assigned"}</span>
+                      <span className="student-primary-name">
+                        {student.counselor?.name || student.counselorName || "Not Assigned"}
+                      </span>
                       <span className="student-secondary-id">
-                        {student.counselorId ? `ID: ${student.counselorId}` : "—"}
+                        {student.counselor?.employeeId || student.counselorId
+                          ? `ID: ${student.counselor?.employeeId || student.counselorId}`
+                          : "—"}
                       </span>
                     </div>
                   </td>
