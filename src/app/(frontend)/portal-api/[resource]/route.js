@@ -1,670 +1,658 @@
-import { NextResponse } from 'next/server';
-import { academicDb } from '@/lib/db/queries';
-import { getPortalUser } from '@/lib/portal-auth';
+import { isDeepStrictEqual } from 'node:util'
+import { getDb, handler, HttpError } from '@/lib/db'
+import {
+  getCatalogue,
+  getApplicableBuckets,
+  getDashboardStats,
+  getRegistrationCatalogue,
+  getStudentAcademicSubjects,
+  getStudentFacultyDirectory,
+  loadStudent,
+  loadTables,
+} from '@/lib/academic'
+import { issueFirstPassword, passwordForNewNumber, readStudentPassword } from '@/lib/passwords'
+import { requireAccount } from '@/lib/portal-auth'
+import {
+  cleanRegistration,
+  defaultCategory,
+  departmentFor,
+  EDITABLE,
+  expand,
+  identity,
+  InvalidRecord,
+  newStudentDefaults,
+  optional,
+  parse,
+  registrationView,
+  toAdminRow,
+  toProfile,
+} from '@/lib/records'
 
-/**
- * High-Performance Unified Academic Database API with Session-Based Access Control
- * Enforces:
- * 1. Derives caller identity from authenticated cryptographic session token.
- * 2. Blocks Cross-student data exposure on both GET and POST requests (403 Forbidden).
- * 3. Restricts administrative resources to authenticated administrators.
- * 4. Masks sensitive PII (Aadhaar number).
- */
-export async function GET(request, { params }) {
-  const { resource } = await params;
-  const { searchParams } = new URL(request.url);
+const RESOURCES = ['students', 'faculty', 'buckets', 'courses', 'admins']
+const TERM = '2026-27-EVEN'
+const SECRETS = { passwordHash: 0, passwordCipher: 0 }
+const now = () => new Date().toISOString()
+const byText = (a, b) => (a < b ? -1 : a > b ? 1 : 0)
 
-  // Authenticate session from cookie or headers
-  const currentUser = await getPortalUser(request);
+async function adminResource(params) {
+  const { resource } = await params
+  if (!RESOURCES.includes(resource)) throw new HttpError(404, 'Unknown resource.')
+  await requireAccount('admin')
+  return resource
+}
 
+/** A student asks for their own data; an admin names the student with ?studentId=. */
+async function targetStudent(request) {
+  const account = await requireAccount()
+  const requested = new URL(request.url).searchParams.get('studentId')
+  if (account.role === 'student') {
+    if (requested && requested !== account._id) throw new HttpError(403, 'You can only open your own data.')
+    return account._id
+  }
+  if (!requested) throw new HttpError(400, 'Student ID is required.')
+  return requested
+}
+
+async function studentContext(db, studentId) {
+  const ctx = await loadStudent(db, studentId)
+  if (!ctx) throw new HttpError(404, 'Student record not found.')
+  return ctx
+}
+
+/** Admin-screen rows for a resource. */
+async function listRows(db, resource) {
+  if (resource === 'faculty') {
+    const t = await loadTables(db)
+    const names = Object.fromEntries(t.courses.map((c) => [c.code, c.name]))
+    return t.allocs
+      .filter((a) => t.byCode.has(a.course_code))
+      .sort((a, b) => byText(a.course_code, b.course_code) || a.section_number - b.section_number)
+      .map((a) => toAdminRow.faculty(a, names))
+  }
+  if (resource === 'students') {
+    const docs = await db.collection('students').find({}, { projection: SECRETS, sort: { _id: 1 } }).toArray()
+    return docs.map(toAdminRow.students)
+  }
+  if (resource === 'buckets') {
+    const [docs, counts] = await Promise.all([
+      db.collection('buckets').find().sort({ sort_order: 1, _id: 1 }).toArray(),
+      db.collection('courses').aggregate([{ $group: { _id: '$bucket_id', count: { $sum: 1 } } }]).toArray(),
+    ])
+    const count = Object.fromEntries(counts.map((c) => [c._id, c.count]))
+    return docs.map((b) => toAdminRow.buckets(b, count[b.id] || 0))
+  }
+  if (resource === 'courses') {
+    const [docs, buckets] = await Promise.all([db.collection('courses').find().toArray(), db.collection('buckets').find().toArray()])
+    const order = Object.fromEntries(buckets.map((b) => [b.id, b.sort_order]))
+    return docs
+      .sort((a, b) => (order[a.bucket_id] ?? 1e9) - (order[b.bucket_id] ?? 1e9) || byText(a.code, b.code))
+      .map(toAdminRow.courses)
+  }
+  const docs = await db.collection('admins').find().sort({ _id: 1 }).toArray()
+  return docs.map(toAdminRow.admins)
+}
+
+async function readFields(request, resource) {
   try {
-    switch (resource) {
-      case 'clusters': {
-        const clusters = academicDb.getClusters();
-        return NextResponse.json({ ok: true, data: clusters });
-      }
-
-      case 'specializations': {
-        const specs = academicDb.getSpecializations();
-        return NextResponse.json({ ok: true, data: specs });
-      }
-
-      case 'buckets': {
-        const buckets = academicDb.getBuckets();
-        return NextResponse.json({ ok: true, data: buckets });
-      }
-
-      case 'courses': {
-        const filters = {
-          bucketId: searchParams.get('bucketId'),
-          category: searchParams.get('category'),
-          isCrt: searchParams.get('isCrt'),
-          search: searchParams.get('search'),
-        };
-        const courses = academicDb.getCourses(filters);
-        return NextResponse.json({ ok: true, data: courses, count: courses.length });
-      }
-
-      case 'course-details': {
-        const code = searchParams.get('code');
-        if (!code) return NextResponse.json({ ok: false, message: 'Course code required' }, { status: 400 });
-        const details = academicDb.getCourseDetails(code);
-        return NextResponse.json({ ok: true, data: details });
-      }
-
-      case 'faculty': {
-        const studentId = searchParams.get('studentId');
-        if (studentId) {
-          const { eligibilityEngine } = await import('@/lib/db/eligibilityEngine');
-          const directoryRows = eligibilityEngine.getStudentFacultyDirectory(studentId);
-          return NextResponse.json({ ok: true, data: directoryRows, count: directoryRows.length });
-        }
-
-        const filters = {
-          search: searchParams.get('search'),
-        };
-        const view = searchParams.get('view');
-        // When view=allocations, return full 682 teaching allocations
-        if (view === 'allocations') {
-          const allocList = academicDb.getAllFacultyAllocations(filters);
-          return NextResponse.json({ ok: true, data: allocList, count: allocList.length });
-        }
-        const facultyList = academicDb.getFaculty(filters);
-        return NextResponse.json({ ok: true, data: facultyList, count: facultyList.length });
-      }
-
-      case 'allocations': {
-        const courseCode = searchParams.get('courseCode');
-        const clusterId = searchParams.get('clusterId');
-        const component = searchParams.get('component');
-        const sectionId = searchParams.get('sectionId');
-
-        if (!courseCode) {
-          return NextResponse.json({ ok: false, message: 'courseCode parameter is required' }, { status: 400 });
-        }
-
-        const allocations = academicDb.getCourseAllocations({
-          courseCode,
-          clusterId,
-          component,
-          sectionId,
-        });
-        return NextResponse.json({ ok: true, data: allocations, count: allocations.length });
-      }
-
-      case 'students': {
-        // Administrative resource: reject if caller is explicitly a student session
-        if (currentUser && currentUser.role === 'student') {
-          return NextResponse.json({ ok: false, message: 'Unauthorized. Admin privileges required.' }, { status: 403 });
-        }
-        const filters = {
-          search: searchParams.get('search'),
-          clusterId: searchParams.get('clusterId'),
-          residency: searchParams.get('residency'),
-        };
-        const studentList = academicDb.getAllStudents(filters);
-        // Ensure sensitive Aadhaar numbers are masked
-        const sanitized = studentList.map(s => ({
-          ...s,
-          aadhaar_number: s.aadhaar_number ? `XXXX XXXX ${s.aadhaar_number.slice(-4)}` : null,
-        }));
-        return NextResponse.json({ ok: true, data: sanitized, count: sanitized.length });
-      }
-
-      case 'student-profile':
-      case 'my-profile': {
-        const requestedId = searchParams.get('studentId');
-        let targetId = requestedId || '2300030001';
-
-        if (currentUser) {
-          if (currentUser.role === 'student') {
-            targetId = currentUser.studentId || currentUser.username;
-            if (requestedId && requestedId !== targetId) {
-              return NextResponse.json({ ok: false, message: 'Access denied: Cannot access another student profile.' }, { status: 403 });
-            }
-          }
-        }
-
-        const { eligibilityEngine } = await import('@/lib/db/eligibilityEngine');
-        const student = eligibilityEngine.getStudentProfile(targetId) || academicDb.getStudent(targetId);
-        if (!student) return NextResponse.json({ ok: false, message: 'Student not found.' }, { status: 404 });
-
-        return NextResponse.json({ ok: true, data: student });
-      }
-
-      case 'student-subjects':
-      case 'my-subjects': {
-        const requestedId = searchParams.get('studentId');
-        let targetId = requestedId || '2300030001';
-
-        if (currentUser && currentUser.role === 'student') {
-          targetId = currentUser.studentId || currentUser.username;
-          if (requestedId && requestedId !== targetId) {
-            return NextResponse.json({ ok: false, message: 'Access denied: Cannot access another student academic subjects.' }, { status: 403 });
-          }
-        }
-
-        const { eligibilityEngine } = await import('@/lib/db/eligibilityEngine');
-        const subjects = eligibilityEngine.getStudentAcademicSubjects(targetId);
-        return NextResponse.json({ ok: true, data: subjects, count: subjects.length });
-      }
-
-      case 'student-eligible-buckets':
-      case 'my-buckets': {
-        const requestedId = searchParams.get('studentId');
-        let targetId = requestedId || '2300030001';
-
-        if (currentUser && currentUser.role === 'student') {
-          targetId = currentUser.studentId || currentUser.username;
-          if (requestedId && requestedId !== targetId) {
-            return NextResponse.json({ ok: false, message: 'Access denied: Cannot access another student curriculum buckets.' }, { status: 403 });
-          }
-        }
-
-        const { eligibilityEngine } = await import('@/lib/db/eligibilityEngine');
-        const buckets = eligibilityEngine.getApplicableBuckets(targetId);
-        return NextResponse.json({ ok: true, data: buckets });
-      }
-
-      case 'student-eligible-courses':
-      case 'my-electives': {
-        const requestedId = searchParams.get('studentId');
-        let targetId = requestedId || '2300030001';
-
-        if (currentUser && currentUser.role === 'student') {
-          targetId = currentUser.studentId || currentUser.username;
-          if (requestedId && requestedId !== targetId) {
-            return NextResponse.json({ ok: false, message: 'Access denied: Cannot access another student elective choices.' }, { status: 403 });
-          }
-        }
-
-        const bucketId = searchParams.get('bucketId') || 'C1';
-        const { eligibilityEngine } = await import('@/lib/db/eligibilityEngine');
-        const courses = eligibilityEngine.getEligibleCourses(targetId, bucketId);
-        return NextResponse.json({ ok: true, data: courses, count: courses.length });
-      }
-
-      case 'my-faculty': {
-        const requestedId = searchParams.get('studentId');
-        let targetId = requestedId || '2300030001';
-
-        if (currentUser && currentUser.role === 'student') {
-          targetId = currentUser.studentId || currentUser.username;
-          if (requestedId && requestedId !== targetId) {
-            return NextResponse.json({ ok: false, message: 'Access denied: Cannot access another student faculty roster.' }, { status: 403 });
-          }
-        }
-
-        const { eligibilityEngine } = await import('@/lib/db/eligibilityEngine');
-        const subjects = eligibilityEngine.getStudentAcademicSubjects(targetId);
-        const facultyMap = new Map();
-        subjects.forEach(s => {
-          if (s.faculty && Array.isArray(s.faculty)) {
-            s.faculty.forEach(f => {
-              const key = `${f.faculty_id}-${s.course_code}-${f.component}`;
-              if (!facultyMap.has(key)) {
-                facultyMap.set(key, {
-                  ...f,
-                  course_code: s.course_code,
-                  course_name: s.course_name,
-                  bucket_id: s.bucket_id,
-                });
-              }
-            });
-          }
-        });
-        return NextResponse.json({ ok: true, data: Array.from(facultyMap.values()) });
-      }
-
-      case 'my-sections': {
-        const requestedId = searchParams.get('studentId');
-        let targetId = requestedId || '2300030001';
-
-        if (currentUser && currentUser.role === 'student') {
-          targetId = currentUser.studentId || currentUser.username;
-          if (requestedId && requestedId !== targetId) {
-            return NextResponse.json({ ok: false, message: 'Access denied: Cannot access another student sections.' }, { status: 403 });
-          }
-        }
-
-        const { eligibilityEngine } = await import('@/lib/db/eligibilityEngine');
-        const subjects = eligibilityEngine.getStudentAcademicSubjects(targetId);
-        const sectionsList = subjects.map(s => ({
-          bucket_id: s.bucket_id,
-          bucket_name: s.bucket_name,
-          course_code: s.course_code,
-          course_name: s.course_name,
-          sections: s.sections,
-        }));
-        return NextResponse.json({ ok: true, data: sectionsList });
-      }
-
-      case 'academic-audit-summary': {
-        const { eligibilityEngine } = await import('@/lib/db/eligibilityEngine');
-        const summary = eligibilityEngine.getAcademicAuditSummary();
-        return NextResponse.json({ ok: true, data: summary });
-      }
-
-      case 'student-selections': {
-        const requestedId = searchParams.get('studentId');
-        let targetId = requestedId || '2300030001';
-
-        if (currentUser && currentUser.role === 'student') {
-          targetId = currentUser.studentId || currentUser.username;
-          if (requestedId && requestedId !== targetId) {
-            return NextResponse.json({ ok: false, message: 'Access denied: Cannot access another student selections.' }, { status: 403 });
-          }
-        }
-
-        const selections = academicDb.getStudentSubjectSelections(targetId);
-        return NextResponse.json({ ok: true, data: selections });
-      }
-
-      case 'student-preferences': {
-        const requestedId = searchParams.get('studentId');
-        let targetId = requestedId || '2300030001';
-
-        if (currentUser && currentUser.role === 'student') {
-          targetId = currentUser.studentId || currentUser.username;
-          if (requestedId && requestedId !== targetId) {
-            return NextResponse.json({ ok: false, message: 'Access denied: Cannot access another student preferences.' }, { status: 403 });
-          }
-        }
-
-        const preferences = academicDb.getStudentFacultyPreferences(targetId);
-        return NextResponse.json({ ok: true, data: preferences });
-      }
-
-      case 'student-section-selections': {
-        const requestedId = searchParams.get('studentId');
-        let targetId = requestedId || '2300030001';
-
-        if (currentUser && currentUser.role === 'student') {
-          targetId = currentUser.studentId || currentUser.username;
-          if (requestedId && requestedId !== targetId) {
-            return NextResponse.json({ ok: false, message: 'Access denied: Cannot access another student section selections.' }, { status: 403 });
-          }
-        }
-
-        const sectionSelections = academicDb.getStudentSectionSelections(targetId);
-        return NextResponse.json({ ok: true, data: sectionSelections });
-      }
-
-      case 'finalization-status': {
-        const requestedId = searchParams.get('studentId');
-        let targetId = requestedId || '2300030001';
-
-        if (currentUser && currentUser.role === 'student') {
-          targetId = currentUser.studentId || currentUser.username;
-          if (requestedId && requestedId !== targetId) {
-            return NextResponse.json({ ok: false, message: 'Access denied: Cannot access another student finalization status.' }, { status: 403 });
-          }
-        }
-
-        const status = academicDb.getFinalizationStatus(targetId);
-        return NextResponse.json({ ok: true, data: status });
-      }
-
-      case 'dashboard-stats': {
-        const stats = academicDb.getDashboardStats();
-        return NextResponse.json({ ok: true, data: stats });
-      }
-
-      case 'audit-logs': {
-        if (!currentUser || currentUser.role !== 'admin') {
-          return NextResponse.json({ ok: false, message: 'Unauthorized. Admin privileges required.' }, { status: 403 });
-        }
-        const logs = academicDb.getAuditLogs(100);
-        return NextResponse.json({ ok: true, data: logs, count: logs.length });
-      }
-
-      default:
-        return NextResponse.json({ ok: false, message: `Unknown academic resource: ${resource}` }, { status: 404 });
-    }
+    return parse[resource]((await request.json().catch(() => null)) || {})
   } catch (err) {
-    return NextResponse.json({ ok: false, error: err.message }, { status: 500 });
+    throw err instanceof InvalidRecord ? new HttpError(400, err.message) : err
   }
 }
 
-export async function POST(request, { params }) {
-  const { resource } = await params;
+/** Checks that everything a record refers to exists. */
+async function checkReferences(db, resource, f) {
+  if (resource === 'courses' && !(await db.collection('buckets').findOne({ id: f.bucket_id }))) {
+    throw new HttpError(400, `Bucket ${f.bucket_id} does not exist.`)
+  }
+  if (resource === 'faculty') {
+    if (!(await db.collection('courses').findOne({ code: f.course_code }))) throw new HttpError(400, `Unknown course code: ${f.course_code}.`)
+    if (!(await db.collection('sections').findOne({ id: f.section_id }))) throw new HttpError(400, `Section ${f.section_id} does not exist.`)
+  }
+}
 
-  // Authenticate caller session
-  const currentUser = await getPortalUser(request);
+/** Creates the lecturer if new, or brings their name, designation and department up to date. */
+async function saveLecturer(db, f) {
+  const faculty = db.collection('faculty')
+  const current = await faculty.findOne({ _id: f.faculty_id })
+  // A department equal to the one the row shows anyway was not typed by the admin: it is not saved.
+  const department = f.department !== departmentFor(f.course_code, current?.department) ? f.department : ''
+  const fields = { name: f.faculty_name, ...optional({ designation: f.designation, department }) }
+  if (!current) {
+    await faculty.insertOne({
+      _id: f.faculty_id,
+      id: f.faculty_id,
+      designation: 'Assistant Professor',
+      department: 'Computer Science & Engineering',
+      email: null,
+      phone: null,
+      is_active: 1,
+      created_at: now(),
+      ...fields,
+    })
+  } else if (Object.keys(fields).some((k) => current[k] !== fields[k])) {
+    await faculty.updateOne({ _id: f.faculty_id }, { $set: fields })
+  }
+}
 
-  try {
-    const body = await request.json().catch(() => ({}));
+const allocationId = (f) => `alloc-${f.course_code}-${f.section_id}-${f.component}-${f.faculty_id}`
 
-    switch (resource) {
-      case 'student-selections': {
-        let { studentId, bucketId, courseCode, clusterId } = body;
+/** One allocation row, joined for the admin screens. */
+async function facultyRow(db, f, id) {
+  const [lecturer, section, course] = await Promise.all([
+    db.collection('faculty').findOne({ _id: f.faculty_id }),
+    db.collection('sections').findOne({ id: f.section_id }),
+    db.collection('courses').findOne({ code: f.course_code }),
+  ])
+  return toAdminRow.faculty(
+    {
+      allocation_id: id,
+      course_code: f.course_code,
+      section_id: f.section_id,
+      component: f.component,
+      faculty_id: f.faculty_id,
+      faculty_name: lecturer.name,
+      designation: lecturer.designation,
+      department: lecturer.department,
+      cluster_id: section.cluster_id,
+    },
+    { [f.course_code]: course.name },
+  )
+}
 
-        // If called by an authenticated student, enforce caller identity
-        if (currentUser && currentUser.role === 'student') {
-          const authStudentId = currentUser.studentId || currentUser.username;
-          if (studentId && studentId !== authStudentId) {
-            return NextResponse.json({ ok: false, message: 'Access denied: Cannot mutate another student selections.' }, { status: 403 });
-          }
-          studentId = authStudentId;
-        }
+export const GET = handler(async (request, { params }) => {
+  const { resource } = await params
+  const url = new URL(request.url)
 
-        if (!studentId || !bucketId || !courseCode) {
-          return NextResponse.json({ ok: false, message: 'Missing required parameters' }, { status: 400 });
-        }
+  if (resource === 'registrations') {
+    await requireAccount('admin')
+    return { docs: await (await getDb()).collection('registrations').find().sort({ _id: 1 }).toArray() }
+  }
+  if (resource === 'imports') {
+    await requireAccount('admin')
+    return { docs: await (await getDb()).collection('imports').find().sort({ at: -1 }).limit(50).toArray() }
+  }
+  if (resource === 'dashboard-stats') {
+    await requireAccount('admin')
+    return { data: await getDashboardStats(await getDb()) }
+  }
+  if (resource === 'catalogue') {
+    await requireAccount()
+    return getCatalogue(await loadTables(await getDb()))
+  }
+  if (resource === 'admins') {
+    // Open admin pages ask for this list every minute, which is also how we know who is online.
+    const account = await requireAccount('admin')
+    const admins = (await getDb()).collection('admins')
+    await admins.updateOne({ _id: account._id }, { $set: { lastActiveAt: new Date() } })
+    return { docs: (await admins.find().sort({ _id: 1 }).toArray()).map(toAdminRow.admins) }
+  }
 
-        // Strict Server-Side Cluster & Course Boundary Enforcement
-        const { eligibilityEngine } = await import('@/lib/db/eligibilityEngine');
-        const profile = eligibilityEngine.getStudentProfile(studentId) || academicDb.getStudent(studentId);
-        if (!profile) {
-          return NextResponse.json({ ok: false, message: 'Student record not found' }, { status: 404 });
-        }
+  // What one student sees. A student always gets their own; an admin names the student.
+  if (resource === 'student-profile') {
+    const db = await getDb()
+    const { student } = await studentContext(db, await targetStudent(request))
+    return { data: toProfile(student) }
+  }
+  if (resource === 'student-subjects' || resource === 'student-eligible-buckets') {
+    const studentId = await targetStudent(request)
+    const db = await getDb()
+    const [t, ctx] = await Promise.all([loadTables(db), studentContext(db, studentId)])
+    const data = resource === 'student-subjects' ? getStudentAcademicSubjects(t, ctx) : getApplicableBuckets(t, ctx)
+    return { data, count: data.length }
+  }
+  if (resource === 'faculty' && url.searchParams.get('studentId')) {
+    const studentId = await targetStudent(request)
+    const db = await getDb()
+    const [t, ctx] = await Promise.all([loadTables(db), studentContext(db, studentId)])
+    const data = getStudentFacultyDirectory(t, ctx)
+    return { data, count: data.length }
+  }
 
-        // 1. Cluster Lock: Students cannot mutate or override their institutional cluster
-        if (clusterId && profile.cluster_id && clusterId !== profile.cluster_id) {
-          return NextResponse.json({
-            ok: false,
-            message: `Institutional Cluster Lock Violation: Your account is locked to ${profile.cluster_id}. Cross-cluster course selection is prohibited by Academic Regulations.`
-          }, { status: 403 });
-        }
+  const studentId = resource === 'students' && url.searchParams.get('id')
+  if (studentId) {
+    const account = await requireAccount('admin')
+    const db = await getDb()
+    const student = await db.collection('students').findOne({ _id: studentId })
+    if (!student) throw new HttpError(404, 'Student record not found.')
+    // Who looked at whose password, and when. Written first, so it cannot be skipped.
+    await db.collection('password_views').insertOne({ studentId, adminId: account._id, adminName: account.name, at: new Date() })
+    return { password: await readStudentPassword(student) }
+  }
+  await adminResource(params)
+  return { docs: await listRows(await getDb(), resource) }
+})
 
-        // 2. Reject registration if student cluster is UNVERIFIED
-        if (profile.cluster_id === 'UNVERIFIED' || !profile.cluster_id) {
-          return NextResponse.json({
-            ok: false,
-            message: 'Cluster assignment is pending verification by the Academic Cell. Selection cannot be submitted at this time.'
-          }, { status: 403 });
-        }
+const REVEAL = {
+  aadhaar: 'aadhaar_number',
+  apaar: 'apaar_number',
+  parent_phone: 'parent_phone_number',
+  counselor_mobile: 'counselor_mobile',
+  mobile: 'mobile_number',
+}
 
-        // 3. Verify that the requested course is legally eligible for this student in this bucket
-        const eligibleCourses = eligibilityEngine.getEligibleCourses(studentId, bucketId);
-        const isEligible = eligibleCourses.some(c => c.code === courseCode || c.code?.trim() === courseCode?.trim());
-        if (!isEligible && eligibleCourses.length > 0) {
-          return NextResponse.json({
-            ok: false,
-            message: `Course Eligibility Violation: Course ${courseCode} is not eligible for your assigned cluster (${profile.cluster_id}) and specialization in bucket ${bucketId}.`
-          }, { status: 403 });
-        }
+export const POST = handler(async (request, { params }) => {
+  const { resource } = await params
 
-        academicDb.saveSubjectSelection(studentId, bucketId, courseCode);
-        return NextResponse.json({ ok: true, message: 'Subject selection verified and saved successfully' });
-      }
+  if (resource === 'reveal-student-credential') {
+    const account = await requireAccount()
+    const { studentId, field } = (await request.json().catch(() => null)) || {}
+    if (typeof studentId !== 'string' || !Object.hasOwn(REVEAL, field)) throw new HttpError(400, 'studentId and a valid field are required.')
+    if (account.role === 'student' && studentId !== account._id) throw new HttpError(403, 'You can only reveal your own details.')
+    const student = await (await getDb()).collection('students').findOne({ _id: studentId })
+    if (!student) throw new HttpError(404, 'Student record not found.')
+    return { field, value: student[REVEAL[field]] || '—', expiresInSeconds: 5 }
+  }
 
-      case 'student-preferences': {
-        let { studentId, prefKey, prefValue } = body;
+  await adminResource(params)
+  const db = await getDb()
+  const fields = await readFields(request, resource)
+  await checkReferences(db, resource, fields)
+  let firstPassword
+  let docs
 
-        // If called by an authenticated student, enforce caller identity
-        if (currentUser && currentUser.role === 'student') {
-          const authStudentId = currentUser.studentId || currentUser.username;
-          if (studentId && studentId !== authStudentId) {
-            return NextResponse.json({ ok: false, message: 'Access denied: Cannot mutate another student preferences.' }, { status: 403 });
-          }
-          studentId = authStudentId;
-        }
-
-        if (!studentId || !prefKey) {
-          return NextResponse.json({ ok: false, message: 'Missing required parameters' }, { status: 400 });
-        }
-
-        academicDb.saveFacultyPreference(studentId, prefKey, prefValue);
-        return NextResponse.json({ ok: true, message: 'Faculty preference saved successfully' });
-      }
-
-      case 'student-section-selections': {
-        let { studentId, bucketId, courseCode, selectedSection, component } = body;
-
-        // If called by an authenticated student, enforce caller identity
-        if (currentUser && currentUser.role === 'student') {
-          const authStudentId = currentUser.studentId || currentUser.username;
-          if (studentId && studentId !== authStudentId) {
-            return NextResponse.json({ ok: false, message: 'Access denied: Cannot mutate another student section selections.' }, { status: 403 });
-          }
-          studentId = authStudentId;
-        }
-
-        if (!studentId || !bucketId || !courseCode || !selectedSection) {
-          return NextResponse.json({ ok: false, message: 'Missing required parameters' }, { status: 400 });
-        }
-
-        const comp = component || 'L';
-        academicDb.saveSectionSelection(studentId, bucketId, courseCode, selectedSection, comp, 'STUDENT_SELECTION_SUBMITTED');
-        return NextResponse.json({ ok: true, message: 'Section selection saved successfully' });
-      }
-
-      case 'delete-subject-selection': {
-        let { studentId, bucketId } = body;
-        if (currentUser && currentUser.role === 'student') {
-          studentId = currentUser.studentId || currentUser.username;
-        }
-        if (!studentId || !bucketId) {
-          return NextResponse.json({ ok: false, message: 'Missing studentId or bucketId' }, { status: 400 });
-        }
-        academicDb.deleteSubjectSelection(studentId, bucketId);
-        return NextResponse.json({ ok: true, message: 'Subject selection deleted' });
-      }
-
-      case 'delete-faculty-preference': {
-        let { studentId, prefKey, courseCode, all } = body;
-        if (currentUser && currentUser.role === 'student') {
-          studentId = currentUser.studentId || currentUser.username;
-        }
-        if (!studentId) {
-          return NextResponse.json({ ok: false, message: 'Missing studentId' }, { status: 400 });
-        }
-        if (all) {
-          academicDb.deleteAllFacultyPreferences(studentId);
-        } else if (courseCode) {
-          academicDb.deleteFacultyPreferencesBySubject(studentId, courseCode);
-        } else if (prefKey) {
-          academicDb.deleteFacultyPreference(studentId, prefKey);
-        }
-        return NextResponse.json({ ok: true, message: 'Faculty preference deleted' });
-      }
-
-      case 'finalize-preferences': {
-        let { studentId } = body;
-        if (currentUser && currentUser.role === 'student') {
-          studentId = currentUser.studentId || currentUser.username;
-        }
-        if (!studentId) {
-          return NextResponse.json({ ok: false, message: 'Missing studentId' }, { status: 400 });
-        }
-        const result = academicDb.finalizePreferences(studentId);
-        return NextResponse.json({ ok: true, data: result, message: 'Preferences finalized successfully for student planning reference' });
-      }
-
-      case 'reopen-preferences': {
-        let { studentId } = body;
-        if (currentUser && currentUser.role === 'student') {
-          studentId = currentUser.studentId || currentUser.username;
-        }
-        if (!studentId) {
-          return NextResponse.json({ ok: false, message: 'Missing studentId' }, { status: 400 });
-        }
-        const result = academicDb.reopenPreferences(studentId);
-        return NextResponse.json({ ok: true, data: result, message: 'Preferences reopened for editing' });
-      }
-
-      case 'student-update': {
-        const { studentId, updates, reason, sourceReference } = body;
-        if (!studentId || !updates) {
-          return NextResponse.json({ ok: false, message: 'Missing studentId or updates payload' }, { status: 400 });
-        }
-
-        const adminIdentity = currentUser?.adminUser || currentUser?.username || 'admin-central';
-        const result = academicDb.updateStudentByAdmin(studentId, updates, adminIdentity, reason || 'Administrative update from Admin Portal');
-        return NextResponse.json({ ok: true, data: result });
-      }
-
-      case 'student-create': {
-        const { studentData } = body;
-        if (!studentData || (!studentData.student_id && !studentData.username)) {
-          return NextResponse.json({ ok: false, message: 'Missing student data payload or student ID' }, { status: 400 });
-        }
-
-        const adminIdentity = currentUser?.adminUser || currentUser?.username || 'admin-central';
-        const result = academicDb.createStudentByAdmin(studentData, adminIdentity);
-        return NextResponse.json({ ok: true, data: result });
-      }
-
-      case 'student-delete': {
-        const { studentId } = body;
-        if (!studentId) {
-          return NextResponse.json({ ok: false, message: 'Missing studentId parameter' }, { status: 400 });
-        }
-
-        const adminIdentity = currentUser?.adminUser || currentUser?.username || 'admin-central';
-        const result = academicDb.deleteStudentByAdmin(studentId, adminIdentity);
-        return NextResponse.json({ ok: true, data: result });
-      }
-
-      case 'admin-change-password': {
-        const { username, currentPassword, newPassword } = body;
-        if (!username || !newPassword) {
-          return NextResponse.json({ ok: false, message: 'Username and new password are required' }, { status: 400 });
-        }
-        if (newPassword.length < 8) {
-          return NextResponse.json({ ok: false, message: 'Password must be at least 8 characters long' }, { status: 400 });
-        }
-
-        // Verify current password against database
-        const adminRecord = academicDb.getAdministrator(username);
-        const expected = adminRecord?.password_hash || process.env.ADMIN_PASSWORD;
-
-        if (!expected || (currentPassword && currentPassword !== expected)) {
-          return NextResponse.json({ ok: false, message: 'Current administrator password is incorrect' }, { status: 401 });
-        }
-
-        academicDb.updateAdministratorPassword(username, newPassword);
-        return NextResponse.json({ ok: true, message: 'Administrator password updated in SQL database successfully' });
-      }
-
-      case 'reveal-student-credential': {
-        const { studentId, field } = body;
-        if (!studentId || !field) {
-          return NextResponse.json({ ok: false, message: 'studentId and field are required' }, { status: 400 });
-        }
-
-        // Enforce session security: student can only reveal their own credential
-        if (currentUser && currentUser.role === 'student') {
-          const authStudentId = currentUser.studentId || currentUser.username;
-          if (authStudentId && authStudentId !== studentId) {
-            return NextResponse.json({ ok: false, message: 'Unauthorized' }, { status: 403 });
-          }
-        }
-
-        const allowedFields = ['aadhaar', 'apaar', 'parent_phone', 'counselor_mobile', 'mobile'];
-        if (!allowedFields.includes(field)) {
-          return NextResponse.json({ ok: false, message: 'Invalid field requested' }, { status: 400 });
-        }
-
-        const { getStudentPrivateDetails } = await import('@/lib/db/supabaseClient');
-        const privateData = await getStudentPrivateDetails(studentId);
-
-        let unmaskedValue = null;
-        if (privateData) {
-          if (field === 'aadhaar') unmaskedValue = privateData.aadhaar_number;
-          if (field === 'apaar') unmaskedValue = privateData.apaar_number;
-          if (field === 'parent_phone') unmaskedValue = privateData.parent_phone_number;
-          if (field === 'counselor_mobile') unmaskedValue = privateData.counselor_mobile;
-          if (field === 'mobile') unmaskedValue = privateData.mobile_number;
-        }
-
-        // Fallback to local db if Supabase pooler is not configured or offline
-        if (!unmaskedValue) {
-          const localStudent = academicDb.getStudent(studentId);
-          if (localStudent) {
-            if (field === 'aadhaar') unmaskedValue = localStudent.aadhaar_number;
-            if (field === 'apaar') unmaskedValue = localStudent.apaar_number;
-            if (field === 'parent_phone') unmaskedValue = localStudent.parent_phone_number;
-            if (field === 'counselor_mobile') unmaskedValue = localStudent.counselor_mobile;
-            if (field === 'mobile') unmaskedValue = localStudent.mobile_number;
-          }
-        }
-
-        return NextResponse.json({
-          ok: true,
-          field,
-          value: unmaskedValue || '—',
-          expiresInSeconds: 5,
-        });
-      }
-
-      case 'student-password-status': {
-        const { studentId } = body;
-        if (!studentId) {
-          return NextResponse.json({ ok: false, message: 'studentId is required' }, { status: 400 });
-        }
-
-        // Check Supabase first, fallback to SQLite
-        const { getStudentCustomPassword } = await import('@/lib/db/supabaseClient');
-        let customPwd = await getStudentCustomPassword(studentId);
-        if (!customPwd) {
-          customPwd = academicDb.getStudentCustomPassword(studentId);
-        }
-
-        return NextResponse.json({
-          ok: true,
-          hasCustomPassword: Boolean(customPwd && customPwd.length >= 8),
-        });
-      }
-
-      case 'student-set-password': {
-        const { studentId, newPassword } = body;
-        if (!studentId || !newPassword) {
-          return NextResponse.json({ ok: false, message: 'studentId and newPassword are required' }, { status: 400 });
-        }
-
-        if (currentUser && currentUser.role === 'student') {
-          const authStudentId = currentUser.studentId || currentUser.username;
-          if (authStudentId && authStudentId !== studentId) {
-            return NextResponse.json({ ok: false, message: 'Unauthorized' }, { status: 403 });
-          }
-        }
-
-        // Save in both SQLite and Supabase
-        academicDb.setStudentCustomPassword(studentId, newPassword);
-        const { setStudentCustomPassword } = await import('@/lib/db/supabaseClient');
-        await setStudentCustomPassword(studentId, newPassword);
-
-        return NextResponse.json({ ok: true, message: 'Custom password saved successfully' });
-      }
-
-      case 'student-reset-password': {
-        const { studentId, targetDob } = body;
-        if (!studentId) {
-          return NextResponse.json({ ok: false, message: 'studentId is required' }, { status: 400 });
-        }
-
-        // Admin privilege required
-        if (currentUser && currentUser.role === 'student') {
-          return NextResponse.json({ ok: false, message: 'Unauthorized. Admin privileges required.' }, { status: 403 });
-        }
-
-        // 1. Delete custom password from both SQLite and Supabase
-        academicDb.deleteStudentCustomPassword(studentId);
-        const { deleteStudentCustomPassword } = await import('@/lib/db/supabaseClient');
-        await deleteStudentCustomPassword(studentId);
-
-        // 2. If targetDob provided, update student date_of_birth in SQLite
-        if (targetDob) {
-          const adminIdentity = currentUser?.adminUser || currentUser?.username || 'admin-central';
-          try {
-            academicDb.updateStudentByAdmin(studentId, { date_of_birth: targetDob }, adminIdentity, 'Administrative reset to DOB credential');
-          } catch (e) {
-            console.warn('Update DOB error on reset:', e);
-          }
-        }
-
-        return NextResponse.json({
-          ok: true,
-          message: `Student ${studentId} password successfully reset to default Date of Birth credential.`,
-        });
-      }
-
-      default:
-        return NextResponse.json({ ok: false, message: `Mutation not supported for resource: ${resource}` }, { status: 404 });
+  if (resource === 'faculty') {
+    const rows = expand(resource, fields)
+    const ids = rows.map(allocationId)
+    if (await db.collection('faculty_allocations').findOne({ id: { $in: ids } })) {
+      throw new HttpError(409, 'That lecturer is already allocated to this course, section and component.')
     }
+    await saveLecturer(db, fields)
+    const stamp = now()
+    await db.collection('faculty_allocations').insertMany(
+      rows.map((r, i) => ({
+        _id: ids[i],
+        id: ids[i],
+        faculty_id: r.faculty_id,
+        course_code: r.course_code,
+        section_id: r.section_id,
+        sub_section: null,
+        component: r.component,
+        term_id: TERM,
+        created_at: stamp,
+        updated_at: stamp,
+      })),
+    )
+    docs = await Promise.all(rows.map((r, i) => facultyRow(db, r, ids[i])))
+    return { doc: docs[0], docs }
+  }
+
+  let record
+  if (resource === 'students' || resource === 'admins') {
+    const _id = resource === 'students' ? fields.student_id : fields._id
+    // Both kinds of account sign in with the same form, so an ID can only be one of them.
+    if (await db.collection(resource === 'students' ? 'admins' : 'students').findOne({ _id })) {
+      throw new HttpError(409, `${_id} already exists.`)
+    }
+    const issued = await issueFirstPassword(fields.mobile_number) // admins have no number here: always random
+    firstPassword = issued.password
+    record =
+      resource === 'students'
+        ? { _id, ...newStudentDefaults(_id), ...optional(fields), created_at: now(), updated_at: now(), ...issued.fields }
+        : { ...fields, ...issued.fields, updatedAt: new Date() }
+  } else if (resource === 'buckets') {
+    record = { _id: fields.id, ...fields, category_code: null, min_credits: 0, max_credits: 0, created_at: now() }
+  } else {
+    if (await db.collection('courses').findOne({ code: fields.code })) throw new HttpError(409, `${fields.code} already exists.`)
+    record = { ...fields, category_code: fields.category_code || defaultCategory(fields.bucket_id), is_crt: 0, created_at: now() }
+  }
+  try {
+    await db.collection(resource).insertOne(record)
   } catch (err) {
-    return NextResponse.json({ ok: false, error: err.message }, { status: 500 });
+    if (err.code === 11000) throw new HttpError(409, `${fields.student_id || fields.id || fields.code || fields._id} already exists.`)
+    throw err
+  }
+  return { doc: resource === 'buckets' ? toAdminRow.buckets(record) : toAdminRow[resource](record), firstPassword }
+})
+
+export const PUT = handler(async (request, { params }) => {
+  const { resource } = await params
+  if (resource === 'registration') return saveRegistration(request)
+
+  await adminResource(params)
+  const db = await getDb()
+  const id = new URL(request.url).searchParams.get('id')
+  const fields = await readFields(request, resource)
+  await checkReferences(db, resource, fields)
+  const notFound = new HttpError(404, 'Record not found. It may have been deleted.')
+  const locked = new HttpError(400, 'IDs and codes cannot be changed. Create a new record instead.')
+
+  if (resource === 'faculty') {
+    const alloc = await db.collection('faculty_allocations').findOne({ id })
+    if (!alloc) throw notFound
+    const [first, ...more] = expand(resource, fields)
+    const clash = await db.collection('faculty_allocations').findOne({ id: { $ne: id }, course_code: first.course_code, section_id: first.section_id, component: first.component, faculty_id: first.faculty_id, sub_section: null })
+    if (clash) throw new HttpError(409, 'That lecturer is already allocated to this course, section and component.')
+    await saveLecturer(db, fields)
+    await db.collection('faculty_allocations').updateOne(
+      { id },
+      { $set: { faculty_id: first.faculty_id, course_code: first.course_code, section_id: first.section_id, component: first.component, updated_at: now() } },
+    )
+    const rows = [[first, id]]
+    for (const r of more) {
+      const extra = allocationId(r)
+      const stamp = now()
+      await db.collection('faculty_allocations').updateOne(
+        { id: extra },
+        { $setOnInsert: { _id: extra, id: extra, faculty_id: r.faculty_id, course_code: r.course_code, section_id: r.section_id, sub_section: null, component: r.component, term_id: TERM, created_at: stamp, updated_at: stamp } },
+        { upsert: true },
+      )
+      rows.push([r, extra])
+    }
+    const docs = await Promise.all(rows.map(([r, rowId]) => facultyRow(db, r, rowId)))
+    return { doc: docs[0], docs }
+  }
+
+  const key = { students: fields.student_id, buckets: fields.id, courses: fields.code, admins: fields._id }[resource]
+  if (key !== id) throw locked
+  const filter = resource === 'courses' ? { code: id } : { _id: id }
+  const { _id, ...set } = fields
+  const stamp = resource === 'admins' ? { updatedAt: new Date() } : { updated_at: now() }
+  const before = await db.collection(resource).findOneAndUpdate(filter, { $set: { ...set, ...stamp } }, { returnDocument: 'before' })
+  if (!before) throw notFound
+  const after = { ...before, ...set, ...stamp }
+  let firstPassword
+  const renewed = resource === 'students' && (await passwordForNewNumber(before, fields.mobile_number))
+  if (renewed) {
+    const { matchedCount } = await db.collection('students').updateOne(renewed.update.filter, renewed.update.update)
+    if (matchedCount) firstPassword = renewed.password
+  }
+  return { doc: toAdminRow[resource](after), firstPassword }
+})
+
+/** The stored rows of an importable resource: `key` tells them apart, `ref` is what deleting them takes. */
+async function storedRows(db, resource) {
+  if (resource === 'faculty') {
+    const t = await loadTables(db)
+    const names = Object.fromEntries(t.courses.map((c) => [c.code, c.name]))
+    return t.allocs.map((a) => ({ key: identity.faculty(a), ref: a.allocation_id, doc: a, row: toAdminRow.faculty(a, names) }))
+  }
+  const docs = await db.collection(resource).find({}, { projection: SECRETS }).toArray()
+  return docs.map((doc) => ({ key: identity[resource](doc), ref: doc._id, doc, row: toAdminRow[resource](doc) }))
+}
+
+const REF_FIELD = { students: '_id', buckets: '_id', courses: '_id', faculty: 'id' }
+const IMPORT_ID = { students: 'username', buckets: 'code', courses: 'courseCode' }
+const isText = (value, max) => typeof value === 'string' && value.length > 0 && value.length <= max
+const sameValue = (a, b) => isDeepStrictEqual(a ?? '', b ?? '')
+
+/**
+ * Bulk import, in up to three kinds of request for one file:
+ *   { records, replace, dryRun: true }  checks the whole file and reports what would happen
+ *   { records, log }                    saves a part of it: a known ID is overwritten, a new one added
+ *   { keep, expected, log }             "replace the whole list": deletes every record not in `keep`
+ * A record holds only the fields to set; the others keep their stored value (faculty rows are
+ * always whole: one allocation per course, section, component and lecturer).
+ */
+export const PATCH = handler(async (request, { params }) => {
+  const { resource } = await params
+  if (!Object.hasOwn(REF_FIELD, resource)) throw new HttpError(404, 'Unknown resource.')
+  const account = await requireAccount('admin')
+  const body = (await request.json().catch(() => null)) || {}
+  const { log, dryRun } = body
+  if (!dryRun && !(isText(log?.id, 64) && isText(log.file, 200) && Number.isSafeInteger(log.total))) {
+    throw new HttpError(400, 'The import details are missing.')
+  }
+  const db = await getDb()
+  const saveLog = (counts) =>
+    db.collection('imports').updateOne(
+      { _id: log.id, adminId: account._id },
+      { $setOnInsert: { adminName: account.name, resource, file: log.file, total: log.total, at: new Date() }, $inc: counts },
+      { upsert: true },
+    )
+
+  /** Records that are not in the file, or an error if they cannot go. */
+  const findExtra = async (stored, keys) => {
+    const extra = stored.filter((s) => !keys.has(s.key.toLowerCase()))
+    if (resource === 'buckets') {
+      const used = await db.collection('courses').distinct('bucket_id', { bucket_id: { $in: extra.map((s) => s.ref) } })
+      if (used.length) throw new HttpError(400, `These buckets are not in the file but still have courses: ${used.join(', ')}. Move or delete those courses first.`)
+    }
+    return extra
+  }
+
+  if (body.keep) {
+    if (!Array.isArray(body.keep) || !body.keep.length || !body.keep.every((v) => isText(v, 80))) throw new HttpError(400, 'Nothing to keep.')
+    const extra = await findExtra(await storedRows(db, resource), new Set(body.keep.map((k) => k.toLowerCase())))
+    if (extra.length !== body.expected) throw new HttpError(409, 'The list changed while importing, so nothing was deleted. Import the file again.')
+    const refs = extra.map((s) => s.ref)
+    await db.collection(resource === 'faculty' ? 'faculty_allocations' : resource).deleteMany({ [REF_FIELD[resource]]: { $in: refs } })
+    if (resource === 'students') {
+      await Promise.all(['registrations', 'student_assigned_buckets'].map((name) => db.collection(name).deleteMany({ [name === 'registrations' ? '_id' : 'student_id']: { $in: refs } })))
+    }
+    await saveLog({ removed: extra.length })
+    return { removed: extra.length }
+  }
+
+  const { records } = body
+  if (!Array.isArray(records) || !records.length || records.length > 5000) {
+    throw new HttpError(400, 'Import between 1 and 5000 rows at a time.')
+  }
+  const [stored, adminIds, bucketIds, courseCodes, sectionIds, lecturers] = await Promise.all([
+    storedRows(db, resource),
+    db.collection('admins').distinct('_id'),
+    db.collection('buckets').distinct('id'),
+    db.collection('courses').distinct('code'),
+    db.collection('sections').distinct('id'),
+    db.collection('faculty').find().toArray(),
+  ])
+  const lecturerById = new Map(lecturers.map((f) => [f.id, f]))
+  // "24cs101" and "24CS101" are the same record, so they never become two.
+  const existing = new Map(stored.map((s) => [s.key.toLowerCase(), s]))
+  const firstRow = new Map()
+  const problems = []
+  const changes = []
+  const idField = IMPORT_ID[resource]
+  for (const { row, record: given } of records.map((r) => r || {})) {
+    const givenId = typeof given?.[idField] === 'string' ? given[idField].trim() : given?.employeeId?.toString().slice(0, 40) || ''
+    try {
+      let units
+      let before
+      if (resource === 'faculty') {
+        units = expand(resource, parse.faculty(given))
+      } else {
+        before = existing.get(givenId.toLowerCase())
+        const merged = { ...before?.row, ...given, [idField]: before?.key ?? givenId, counselor: { ...before?.row.counselor, ...given?.counselor } }
+        units = [parse[resource](merged)]
+      }
+      for (const fields of units) {
+        const key = identity[resource](fields).toLowerCase()
+        if (firstRow.has(key)) throw new InvalidRecord(`Duplicate: ${identity[resource](fields)} is already in row ${firstRow.get(key)}. Keep only one of them.`)
+        firstRow.set(key, row)
+        const doc = before || existing.get(key)
+        if (resource === 'courses' && !bucketIds.includes(fields.bucket_id)) throw new InvalidRecord(`Bucket ${fields.bucket_id} does not exist.`)
+        if (resource === 'faculty') {
+          if (!courseCodes.includes(fields.course_code)) throw new InvalidRecord(`Unknown course code: ${fields.course_code}.`)
+          if (!sectionIds.includes(fields.section_id)) throw new InvalidRecord(`Section ${fields.section_id} does not exist.`)
+        }
+        if (resource === 'students' && !doc) {
+          if (adminIds.includes(fields.student_id)) throw new InvalidRecord(`${fields.student_id} is an administrator.`)
+          // It becomes the first password; without it nobody would know the password.
+          if ((fields.mobile_number || '').replace(/\D/g, '').length < 10) throw new InvalidRecord('A new student needs a 10-digit mobile number.')
+        }
+        let changed = !doc
+        if (doc && resource === 'faculty') {
+          const lecturer = lecturerById.get(fields.faculty_id)
+          const shown = { faculty_name: lecturer?.name, designation: lecturer?.designation, department: departmentFor(fields.course_code, lecturer?.department) }
+          changed = !lecturer || Object.keys(shown).some((k) => fields[k] !== undefined && fields[k] !== shown[k])
+        } else if (doc) {
+          changed = Object.keys(fields).some((k) => !sameValue(fields[k], doc.doc[k]))
+        }
+        if (changed) changes.push({ fields, doc })
+      }
+    } catch (err) {
+      if (!(err instanceof InvalidRecord)) throw err
+      problems.push({ row: Number(row) || null, id: String(givenId).slice(0, 40), message: err.message })
+    }
+  }
+  if (problems.length && dryRun) return { problems }
+  if (problems.length) throw new HttpError(400, `Row ${problems[0].row}: ${problems[0].message}`)
+
+  const created = changes.filter((c) => !c.doc).length
+  const counts = { created, updated: changes.length - created, unchanged: firstRow.size - changes.length }
+  if (dryRun) {
+    const extra = body.replace ? await findExtra(stored, new Set(firstRow.keys())) : []
+    const newNumbers = changes.filter((c) => resource === 'students' && c.doc && (c.doc.doc.mobile_number || '') !== c.fields.mobile_number).length
+    return { problems, ...counts, newNumbers, removed: extra.length, removedSample: extra.slice(0, 5).map((s) => s.key) }
+  }
+
+  const stamp = now()
+  const collection = db.collection(resource === 'faculty' ? 'faculty_allocations' : resource)
+  const operations = await Promise.all(
+    changes.map(async ({ fields, doc }) => {
+      if (resource === 'faculty') {
+        await saveLecturer(db, fields)
+        if (doc) return []
+        const id = allocationId(fields)
+        return [
+          {
+            updateOne: {
+              filter: { id },
+              update: { $setOnInsert: { _id: id, id, faculty_id: fields.faculty_id, course_code: fields.course_code, section_id: fields.section_id, sub_section: null, component: fields.component, term_id: TERM, created_at: stamp, updated_at: stamp } },
+              upsert: true,
+            },
+          },
+        ]
+      }
+      if (doc) {
+        const renewed = resource === 'students' && (await passwordForNewNumber(doc.doc, fields.mobile_number))
+        return [
+          { updateOne: { filter: { _id: doc.ref }, update: { $set: { ...fields, updated_at: stamp } } } },
+          ...(renewed ? [{ updateOne: renewed.update }] : []),
+        ]
+      }
+      if (resource === 'students') {
+        const issued = await issueFirstPassword(fields.mobile_number)
+        return [{ insertOne: { document: { _id: fields.student_id, ...newStudentDefaults(fields.student_id), ...optional(fields), created_at: stamp, updated_at: stamp, ...issued.fields } } }]
+      }
+      if (resource === 'buckets') return [{ insertOne: { document: { _id: fields.id, ...fields, category_code: null, min_credits: 0, max_credits: 0, created_at: stamp } } }]
+      return [{ insertOne: { document: { ...fields, category_code: fields.category_code || defaultCategory(fields.bucket_id), is_crt: 0, created_at: stamp } } }]
+    }),
+  )
+  if (operations.flat().length) await collection.bulkWrite(operations.flat(), { ordered: false })
+  await saveLog({ ...counts, rows: records.length })
+  // The identities as stored, for the `keep` request that may follow.
+  const ids = [...firstRow.keys()].map((key) => existing.get(key)?.key ?? changes.find((c) => identity[resource](c.fields).toLowerCase() === key).fields)
+  return { ...counts, ids: ids.map((k) => (typeof k === 'string' ? k : identity[resource](k))) }
+})
+
+export const DELETE = handler(async (request, { params }) => {
+  const resource = await adminResource(params)
+  const id = new URL(request.url).searchParams.get('id') || ''
+  const db = await getDb()
+  const notFound = new HttpError(404, 'Record not found. It may have been deleted.')
+  let deletedCount
+  if (resource === 'admins') {
+    // Also means the last admin can never be removed.
+    if ((await requireAccount('admin'))._id === id) throw new HttpError(400, 'You cannot delete the account you are signed in with.')
+    ;({ deletedCount } = await db.collection('admins').deleteOne({ _id: id }))
+  } else if (resource === 'faculty') {
+    ;({ deletedCount } = await db.collection('faculty_allocations').deleteOne({ id }))
+  } else if (resource === 'buckets') {
+    if (await db.collection('courses').findOne({ bucket_id: id })) throw new HttpError(409, 'Move or delete the courses in this bucket first.')
+    if (await db.collection('student_assigned_buckets').findOne({ bucket_id: id })) {
+      throw new HttpError(409, 'Students are assigned to this bucket. Make it unavailable instead of deleting it.')
+    }
+    ;({ deletedCount } = await db.collection('buckets').deleteOne({ _id: id }))
+  } else if (resource === 'courses') {
+    if ((await db.collection('faculty_allocations').findOne({ course_code: id })) || (await db.collection('student_assigned_buckets').findOne({ default_course_code: id }))) {
+      throw new HttpError(409, 'This course is in use by allocations or students. Make it inactive instead of deleting it.')
+    }
+    ;({ deletedCount } = await db.collection('courses').deleteOne({ code: id }))
+  } else {
+    ;({ deletedCount } = await db.collection('students').deleteOne({ _id: id }))
+    if (deletedCount) await Promise.all([db.collection('registrations').deleteOne({ _id: id }), db.collection('student_assigned_buckets').deleteMany({ student_id: id })])
+  }
+  if (!deletedCount) throw notFound
+  return {}
+})
+
+/**
+ * A student saves their own registration; nobody else's document is touched. `finalize: true`
+ * saves it and locks it, `reopen: true` unlocks it (the choices in the request are then ignored).
+ */
+async function saveRegistration(request) {
+  const account = await requireAccount('student')
+  const body = await request.json().catch(() => null)
+  // A tab left open by another student would otherwise save into this account.
+  if (body?.studentId !== account._id) {
+    throw new HttpError(403, 'You are signed in as a different student. Please sign in again.')
+  }
+  // Types are checked because these values go into the query below.
+  const { writer, seq, base } = body
+  const isWriter = (v) => typeof v === 'string' && v.length > 0 && v.length <= 64
+  const isVersion = (v) => isWriter(v?.writer) && Number.isSafeInteger(v.seq)
+  const neverSaved = base?.writer === null && base.seq === null
+  if (!isVersion({ writer, seq }) || !(neverSaved || isVersion(base))) {
+    throw new HttpError(400, 'Please reload the page and try again.')
+  }
+  if (body.finalize === true && body.reopen === true) throw new HttpError(400, 'Please reload the page and try again.')
+
+  const db = await getDb()
+  const registrations = db.collection('registrations')
+  const [t, ctx, saved] = await Promise.all([loadTables(db), studentContext(db, account._id), registrations.findOne({ _id: account._id })])
+  const { cluster_id } = ctx.student
+  // The cluster is fixed by the institution; a student cannot register against another.
+  if (typeof body.clusterId === 'string' && cluster_id && body.clusterId !== cluster_id) {
+    throw new HttpError(403, `Your account is locked to ${cluster_id}. Choosing for another cluster is not allowed.`)
+  }
+  if (!cluster_id || cluster_id === 'UNVERIFIED') {
+    throw new HttpError(403, 'Your cluster is still pending verification by the Academic Cell. Choices cannot be saved yet.')
+  }
+
+  const catalogue = getRegistrationCatalogue(t, ctx)
+  const registration = cleanRegistration(body, catalogue, saved || {})
+  const route = typeof body.lastRoute === 'string' ? body.lastRoute.slice(0, 300) : ''
+  const lastRoute = route.startsWith(`/4-2/${account._id}/`) ? route : null
+
+  const savedChoices = { selections: saved?.selections || {}, preferences: saved?.preferences || {} }
+  const finalization = saved?.finalization || EDITABLE
+  const locked = finalization.status === 'FINALIZED'
+  const unchanged = JSON.stringify(registration) === JSON.stringify(savedChoices)
+  if (locked && !body.reopen && !unchanged) {
+    throw new HttpError(409, 'Your registration is finalized. Reopen it to make changes.')
+  }
+
+  let next = finalization
+  let choices = registration
+  if (body.reopen === true) {
+    if (!locked) return { registration: registrationView(saved, catalogue) }
+    next = { ...finalization, status: 'EDITABLE', reopened_at: now() }
+    choices = savedChoices
+  } else if (body.finalize === true && !locked) {
+    next = { ...finalization, status: 'FINALIZED', finalized_at: now() }
+  }
+
+  // Moving between pages saves only the route. It must not create a new version, or a page
+  // opened a moment earlier would look out of date.
+  if (next === finalization && JSON.stringify(choices) === JSON.stringify(savedChoices)) {
+    await registrations.updateOne(
+      { _id: account._id },
+      { $set: { lastRoute }, $setOnInsert: { ...choices, finalization, writer: null, seq: null, updatedAt: new Date() } },
+      { upsert: true },
+    )
+    return { registration: registrationView({ ...saved, ...choices, finalization, lastRoute }, catalogue) }
+  }
+
+  // Replace only the version this page loaded, or an earlier save by this same page.
+  // Otherwise the upsert collides with the existing _id, which means another tab or
+  // device saved in between. The retry covers two first saves racing each other.
+  for (const lastTry of [false, true]) {
+    try {
+      await registrations.updateOne(
+        {
+          _id: account._id,
+          $or: [{ writer: base.writer, seq: base.seq }, { writer, seq: { $lte: seq } }],
+        },
+        { $set: { ...choices, finalization: next, lastRoute, writer, seq, updatedAt: new Date() } },
+        { upsert: true },
+      )
+      return { registration: registrationView({ ...choices, finalization: next, lastRoute, writer, seq }, catalogue) }
+    } catch (err) {
+      if (err.code !== 11000) throw err
+      if (lastTry) {
+        throw new HttpError(409, 'Your registration was changed in another tab or device. Reload this page to continue from there.')
+      }
+    }
   }
 }

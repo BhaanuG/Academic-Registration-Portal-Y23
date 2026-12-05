@@ -1,122 +1,65 @@
-import crypto from 'node:crypto';
+import crypto from 'node:crypto'
+import { cookies } from 'next/headers'
+import { getDb, HttpError } from './db'
+import { limitAccount } from './rate-limit'
 
-export const PORTAL_SESSION_COOKIE = 'klef_portal_session';
+const COOKIE = 'klef_portal_session'
+const MAX_AGE = 60 * 60 * 8
 
-// Production session secret: derived strictly from environment variable or securely generated per boot
-const SESSION_SECRET = process.env.SESSION_SECRET || 'REMOVED_SECRET';
-
-/**
- * Signs a payload using HMAC-SHA256 with timestamp expiration.
- * Format: <base64url(payload)>.<hex(signature)>
- */
-export function signSessionToken(payload) {
-  const jsonStr = JSON.stringify(payload);
-  const data = Buffer.from(jsonStr, 'utf8').toString('base64url');
-  const hmac = crypto.createHmac('sha256', SESSION_SECRET);
-  hmac.update(data);
-  const signature = hmac.digest('hex');
-  return `${data}.${signature}`;
+function sign(input) {
+  const secret = process.env.SESSION_SECRET || ''
+  // Required everywhere, not just in production: a preview can be public and use real data.
+  if (secret.length < 32) throw new Error('SESSION_SECRET must be set to at least 32 characters')
+  return crypto.createHmac('sha256', secret).update(input).digest('base64url')
 }
 
-/**
- * Cryptographically verifies token integrity and expiration.
- * Rejects tampered signatures, invalid shapes, or expired sessions.
- */
-export function verifySessionToken(token) {
-  if (typeof token !== 'string' || !token.includes('.')) {
-    return null;
-  }
+const cookieOptions = (maxAge) => ({
+  httpOnly: true,
+  sameSite: 'lax',
+  secure: process.env.NODE_ENV === 'production',
+  path: '/',
+  maxAge,
+})
 
-  const parts = token.split('.');
-  if (parts.length !== 2) return null;
-  const [data, signature] = parts;
-
-  const hmac = crypto.createHmac('sha256', SESSION_SECRET);
-  hmac.update(data);
-  const expectedSig = hmac.digest('hex');
-
-  const sigBuf = Buffer.from(signature, 'utf8');
-  const expBuf = Buffer.from(expectedSig, 'utf8');
-
-  // Constant-time comparison to prevent timing attacks
-  if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
-    return null;
-  }
-
-  try {
-    const jsonStr = Buffer.from(data, 'base64url').toString('utf8');
-    const payload = JSON.parse(jsonStr);
-
-    // Enforce token expiration
-    if (payload.exp && typeof payload.exp === 'number' && Date.now() > payload.exp) {
-      return null; // Expired token
-    }
-
-    return payload;
-  } catch {
-    return null;
-  }
+/** `passwordHash` is the one just verified: the session dies as soon as it is replaced, however the timing falls. */
+export async function startSession(role, username, passwordHash) {
+  const session = { role, username, iat: Date.now(), credential: sign(passwordHash) }
+  const claims = Buffer.from(JSON.stringify(session)).toString('base64url')
+  ;(await cookies()).set(COOKIE, `${claims}.${sign(claims)}`, cookieOptions(MAX_AGE))
 }
 
-/**
- * Helper to dynamically load next/headers in Next.js environment without crashing raw Node CLI
- */
-async function getCookies() {
-  try {
-    const nextHeaders = await import('next/headers.js');
-    if (typeof nextHeaders.cookies === 'function') {
-      return await nextHeaders.cookies();
-    }
-  } catch {
-    // Return null if running outside of Next.js server context (e.g., node test script)
-  }
-  return null;
+export async function endSession() {
+  ;(await cookies()).set(COOKIE, '', cookieOptions(0))
 }
 
-/**
- * Validates session from cookie or authorization headers.
- * Extracts authenticated user role and identity without accepting spoofed inputs.
- */
-export async function getPortalUser(request) {
-  let token = null;
+function readToken(token) {
+  const [claims, sig] = String(token || '').split('.')
+  if (!claims || !sig) return null
+  const expected = Buffer.from(sign(claims))
+  const actual = Buffer.from(sig)
+  if (actual.length !== expected.length || !crypto.timingSafeEqual(actual, expected)) return null
+  const session = JSON.parse(Buffer.from(claims, 'base64url').toString('utf8'))
+  return Date.now() - session.iat < MAX_AGE * 1000 ? session : null
+}
 
-  // 1. Check HttpOnly session cookie
-  const cookieStore = await getCookies();
-  if (cookieStore) {
-    token = cookieStore.get(PORTAL_SESSION_COOKIE)?.value;
-  }
+export const accountCollection = (role) => (role === 'admin' ? 'admins' : 'students')
 
-  // 2. Check Authorization header or x-portal-session header as fallback
-  if (!token && request && typeof request.headers?.get === 'function') {
-    const authHeader = request.headers.get('authorization') || request.headers.get('x-portal-session');
-    if (authHeader) {
-      token = authHeader.replace(/^Bearer\s+/i, '').trim();
-    }
-  }
+/** The signed-in account document plus its role, or null. */
+export async function getAccount() {
+  const session = readToken((await cookies()).get(COOKIE)?.value)
+  if (!session) return null
+  const db = await getDb()
+  const [account] = await Promise.all([
+    db.collection(accountCollection(session.role)).findOne({ _id: session.username }),
+    limitAccount(db, session),
+  ])
+  if (!account?.passwordHash || session.credential !== sign(account.passwordHash)) return null
+  return { ...account, role: session.role }
+}
 
-  if (!token) return null;
-
-  // Cryptographically verify token
-  const payload = verifySessionToken(token);
-  if (!payload) return null;
-
-  if (payload.role === 'admin') {
-    return {
-      id: payload.id || `admin-${payload.username}`,
-      username: payload.username,
-      name: payload.name || 'Administrator',
-      role: 'admin',
-    };
-  }
-
-  if (payload.role === 'student') {
-    return {
-      id: payload.id || `student-${payload.studentId || payload.username}`,
-      username: payload.username || payload.studentId,
-      studentId: payload.studentId || payload.username,
-      role: 'student',
-    };
-  }
-
-  return null;
+export async function requireAccount(role) {
+  const account = await getAccount()
+  if (!account) throw new HttpError(401, 'Your session has expired. Please sign in again.')
+  if (role && account.role !== role) throw new HttpError(403, 'You do not have access to this.')
+  return account
 }
