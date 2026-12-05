@@ -16,7 +16,7 @@ The following table indicates which versions of the Academic Registration Portal
 
 We prioritize the security and integrity of student and institutional academic records. If you discover a security vulnerability, we request that you practice responsible disclosure.
 
-### ⚠️ Please Do NOT Open Public GitHub Issues for Security Vulnerabilities
+### Please Do Not Open Public GitHub Issues for Security Vulnerabilities
 
 Public issues expose academic records and credentials before a patch can be applied. Instead, follow this reporting protocol:
 
