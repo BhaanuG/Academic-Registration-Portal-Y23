@@ -629,58 +629,52 @@ export default function StudentsPage({
             </tr>
           </thead>
           <tbody>
-            {paginatedRecords.map((student, index) => {
-              const serialNo = (safeCurrentPage - 1) * pageSize + index + 1;
+            {paginatedRecords.map((student) => {
+              const initials = toTitleCase(student.name || "S")
+                .split(" ")
+                .filter(Boolean)
+                .slice(0, 2)
+                .map((p) => p[0])
+                .join("")
+                .toUpperCase();
               return (
                 <tr
                   key={student.id}
-                  className={`admin-table-row ${selectedStudent?.id === student.id ? "row-selected" : ""} ${selectedIds.has(student.id) ? "row-checked" : ""}`}
+                  className={`admin-table-row ${selectedStudent?.id === student.id ? "row-selected" : ""}`}
                 >
-                  {/* Select Checkbox */}
-                  <td style={{ textAlign: "center" }} onClick={(e) => e.stopPropagation()}>
-                    <input
-                      type="checkbox"
-                      aria-label={`Select student ${student.username}`}
-                      checked={selectedIds.has(student.id)}
-                      onChange={(e) => handleToggleSelectRow(student.id, e)}
-                      style={{ cursor: "pointer", width: "15px", height: "15px" }}
-                    />
-                  </td>
-
-                  {/* 1. SL NO */}
-                  <td style={{ textAlign: "center", fontWeight: "600", color: "#64748b" }}>
-                    {serialNo}
-                  </td>
-
-                  {/* 2. STUDENT ID */}
-                  <td onClick={(e) => handleRowClick(student, e)} className="clickable-td">
+                  {/* 1. STUDENT ROLL NUMBER */}
+                  <td onClick={(e) => handleRowClick(student, e)} className="clickable-cell">
                     <span className="font-mono font-bold text-slate-900 tracking-wide text-xs">
                       {student.username}
                     </span>
                   </td>
 
-                  {/* 3. NAME */}
-                  <td onClick={(e) => handleRowClick(student, e)} className="clickable-td">
-                    <div className="admin-cell-user">
-                      <div className="admin-avatar-sm">
-                        <GraduationCap size={15} />
-                      </div>
+                  {/* 2. STUDENT NAME */}
+                  <td onClick={(e) => handleRowClick(student, e)} className="clickable-cell">
+                    <div className="student-profile-cell">
+                      <div className="student-avatar-badge">{initials}</div>
                       <div>
-                        <strong className="capitalize">{toTitleCase(student.name)}</strong>
+                        <span className="student-primary-name">{toTitleCase(student.name)}</span>
+                        <span className="student-secondary-id">
+                          {student.universityEmail || `${student.username}@kluniversity.in`}
+                        </span>
                       </div>
                     </div>
                   </td>
 
-                  {/* 4. CONTACT NUMBER */}
-                  <td onClick={(e) => handleRowClick(student, e)} className="clickable-td">
-                    <span className="font-medium text-slate-800 text-xs">
-                      {student.mobileNumber || "—"}
-                    </span>
+                  {/* 3. RESIDENCY */}
+                  <td onClick={(e) => handleRowClick(student, e)} className="clickable-cell">
+                    <span className="badge-residency">{student.residencyStatus || "Hosteler"}</span>
                   </td>
 
-                  {/* 5. RESIDENCY */}
-                  <td>
-                    <span className="admin-residency-pill">{student.residencyStatus || "Hosteler"}</span>
+                  {/* 4. COUNSELOR */}
+                  <td onClick={(e) => handleRowClick(student, e)} className="clickable-cell">
+                    <div>
+                      <span className="student-primary-name">{student.counselorName || "Not Assigned"}</span>
+                      <span className="student-secondary-id">
+                        {student.counselorId ? `ID: ${student.counselorId}` : "—"}
+                      </span>
+                    </div>
                   </td>
 
                   {/* 6. CRUD ACTIONS */}
