@@ -134,6 +134,9 @@ export async function GET(request, { params }) {
         if (privateData?.mobile_number) {
           student.mobile_number = privateData.mobile_number;
         }
+        if (privateData?.counselor_mobile) {
+          student.counselor_mobile = privateData.counselor_mobile;
+        }
 
         return NextResponse.json({ ok: true, data: student });
       }
