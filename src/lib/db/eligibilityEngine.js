@@ -22,9 +22,12 @@ export const eligibilityEngine = {
       SELECT 
         s.*,
         c.name as cluster_name,
-        c.section_range as cluster_range
+        c.section_range as cluster_range,
+        f.designation as counselor_designation,
+        f.department as counselor_dept
       FROM students s
       LEFT JOIN clusters c ON s.cluster_id = c.id
+      LEFT JOIN faculty f ON s.counselor_id = f.id
       WHERE s.student_id = ?
     `).get(studentId);
   },
