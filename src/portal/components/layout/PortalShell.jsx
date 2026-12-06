@@ -74,12 +74,18 @@ export default function PortalShell({ page, setPage, onLogout, studentId, childr
     };
     window.addEventListener("storage", handleStorageChange);
 
+    const handleKeyDown = (e) => {
+      if (e.key === "Escape") setMobileMenuOpen(false);
+    };
+    window.addEventListener("keydown", handleKeyDown);
+
     return () => {
       events.forEach((evt) => {
         window.removeEventListener(evt, handleUserActivity);
       });
       clearInterval(inactivityInterval);
       window.removeEventListener("storage", handleStorageChange);
+      window.removeEventListener("keydown", handleKeyDown);
     };
   }, [studentId, onLogout]);
 
@@ -96,6 +102,7 @@ export default function PortalShell({ page, setPage, onLogout, studentId, childr
               className="student-mobile-menu-btn text-slate-300 hover:text-white"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               aria-label="Toggle navigation menu"
+              aria-expanded={mobileMenuOpen}
             >
               {mobileMenuOpen ? <X size={22} /> : <Menu size={22} />}
             </button>
@@ -135,6 +142,7 @@ export default function PortalShell({ page, setPage, onLogout, studentId, childr
                 key={key}
                 type="button"
                 className={`nav-item-btn ${isActive ? "active" : ""}`}
+                aria-current={isActive ? "page" : undefined}
                 onClick={() => {
                   setPage(key);
                   setMobileMenuOpen(false);

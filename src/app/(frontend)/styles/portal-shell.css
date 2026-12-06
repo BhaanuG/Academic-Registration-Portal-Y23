@@ -719,3 +719,28 @@
   font-size: 22px !important;
   margin: 2px 0 4px !important;
 }
+
+/* ==========================================================================
+   STUDENT PORTAL UX: FOCUS-VISIBLE ACCESSIBILITY & REDUCED MOTION
+   ========================================================================== */
+.nav-item-btn:focus-visible,
+.signout-button:focus-visible,
+.student-mobile-menu-btn:focus-visible,
+.content button:focus-visible,
+.content a:focus-visible,
+.content input:focus-visible,
+.content select:focus-visible {
+  outline: 2px solid #d97706 !important;
+  outline-offset: 2px !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .page-transition,
+  .nav-item-btn,
+  .signout-button,
+  .clickable-metric-pill {
+    animation: none !important;
+    transition: none !important;
+    transform: none !important;
+  }
+}
