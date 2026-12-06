@@ -6,7 +6,7 @@
   --subject-navy: var(--institution-navy);
   --subject-blue: #356ae6;
   --subject-blue-secondary: #6b8fd6;
-  --subject-bg: #fdf8ee;
+  --subject-bg: #fbf1da;
   --subject-surface: #ffffff;
   --subject-soft: #fbf3e2;
   --subject-selected: #fef08a;
@@ -5719,7 +5719,7 @@ select:focus-visible {
   --brand-blue-border: #bfdbfe;
 
   /* Semantic Surfaces */
-  --surface-base: #fdf8ee;
+  --surface-base: #fbf1da;
   --surface-card: #ffffff;
   --surface-subtle: #fbf3e2;
   --surface-muted: #f4ecdc;
