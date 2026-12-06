@@ -21,7 +21,16 @@ import OverlayPortal from "../components/common/OverlayPortal";
 
 export default function Login() {
   const navigate = useNavigate();
-  const { signIn } = useAuth();
+  const { studentId: activeUser, role: activeRole, signIn } = useAuth();
+
+  useEffect(() => {
+    if (!activeUser) return;
+    if (activeRole === "admin") {
+      navigate("/KLEF/8-2/Admin/G-Bhaanu-Sai/Dashboard.php", { replace: true });
+    } else {
+      navigate(portalPath(activeUser, "overview"), { replace: true });
+    }
+  }, [activeUser, activeRole, navigate]);
   const [studentId, setStudentId] = useState("");
   const [dateOfBirth, setDateOfBirth] = useState("");
   const [password, setPassword] = useState("");
