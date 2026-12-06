@@ -38,7 +38,7 @@ export const metadata = {
       : undefined,
   icons: {
     icon: "/favicon.png",
-    shortcut: "/favicon.ico",
+    shortcut: "/favicon.png",
     apple: "/favicon.png",
   },
   openGraph: {
