@@ -1,5 +1,7 @@
 import { BookOpen, Boxes, GraduationCap, UserRound, Plus, ArrowRight, ShieldCheck, Clock } from "lucide-react";
 
+import BulkDataPanel from "./BulkDataPanel";
+
 export default function AdminDashboard({ summary = {}, onNavigate, onQuickCreate }) {
   const studentsList = Array.isArray(summary?.students) ? summary.students : [];
   const facultyList = Array.isArray(summary?.faculty) ? summary.faculty : [];
@@ -199,6 +201,8 @@ export default function AdminDashboard({ summary = {}, onNavigate, onQuickCreate
           </div>
         </aside>
       </div>
+
+      <BulkDataPanel summary={summary} />
     </section>
   );
 }
