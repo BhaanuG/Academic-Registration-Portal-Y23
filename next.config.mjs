@@ -39,12 +39,12 @@ const nextConfig = {
     return [
       {
         source: '/',
-        destination: '/KLEF/8-2/GBS.php',
+        destination: '/8-2/GBS.php',
         permanent: false,
       },
       {
         source: '/login',
-        destination: '/KLEF/8-2/GBS.php',
+        destination: '/8-2/GBS.php',
         permanent: false,
       },
     ]

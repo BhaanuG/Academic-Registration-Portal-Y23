@@ -248,7 +248,7 @@ export default function Admin() {
 
   const handleQuickCreate = (targetResourceKey) => {
     const formattedKey = targetResourceKey.endsWith(".php") ? targetResourceKey : `${targetResourceKey}.php`;
-    navigate(`/KLEF/8-2/Admin/G-Bhaanu-Sai/${formattedKey}`);
+    navigate(`/8-2/Admin/G-Bhaanu-Sai/${formattedKey}`);
     setTimeout(() => {
       beginCreate(targetResourceKey.replace(/\.php$/, ""));
     }, 50);
@@ -506,7 +506,7 @@ export default function Admin() {
                 className={`nav-item-btn ${isActive ? "active" : ""}`}
                 onClick={() => {
                   setMenuOpen(false);
-                  navigate(`/KLEF/8-2/Admin/G-Bhaanu-Sai/${key}.php`);
+                  navigate(`/8-2/Admin/G-Bhaanu-Sai/${key}.php`);
                 }}
               >
                 <Icon size={16} className={isActive ? "text-blue-600" : "text-slate-400"} />
@@ -522,7 +522,7 @@ export default function Admin() {
           {active === "Dashboard" && (
             <AdminDashboard
               summary={summary}
-              onNavigate={(key) => navigate(`/KLEF/8-2/Admin/G-Bhaanu-Sai/${key}.php`)}
+              onNavigate={(key) => navigate(`/8-2/Admin/G-Bhaanu-Sai/${key}.php`)}
               onQuickCreate={handleQuickCreate}
             />
           )}

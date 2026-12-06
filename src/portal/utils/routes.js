@@ -37,9 +37,9 @@ export function slugify(text = "") {
  * Constructs portal URLs.
  * Supports deep bucket and course paths:
  * - Subject Selection:
- *   /KLEF/8-2/{studentId}/{studentName}/Subject-Selection/{bucketNum}/{bucketCode}.php
+ *   /8-2/{studentId}/{studentName}/Subject-Selection/{bucketNum}/{bucketCode}.php
  * - Faculty Preferences:
- *   /KLEF/8-2/{studentId}/{studentName}/Faculty-Preferences/{bucketNum}/{bucketCode}/{courseName}/{courseCode}.php
+ *   /8-2/{studentId}/{studentName}/Faculty-Preferences/{bucketNum}/{bucketCode}/{courseName}/{courseCode}.php
  */
 export function portalPath(studentId, studentName, page, params = {}) {
   const encId = encodeURIComponent(studentId);

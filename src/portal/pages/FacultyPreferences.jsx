@@ -318,7 +318,7 @@ export default function Preferences({
                 You selected “None of the above” for this bucket. Return to Course Selection and
                 choose a course before entering faculty preferences.
               </p>
-              <Link to={`/KLEF/8-2/${encodeURIComponent(studentId)}/${encodeURIComponent(studentName)}/Subject-Selection/${activeEntry.bucket.id}/${encodeURIComponent(activeEntry.bucket.short)}.php`}>
+              <Link to={`/8-2/${encodeURIComponent(studentId)}/${encodeURIComponent(studentName)}/Subject-Selection/${activeEntry.bucket.id}/${encodeURIComponent(activeEntry.bucket.short)}.php`}>
                 Back to Course Selection
               </Link>
             </div>

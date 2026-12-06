@@ -224,7 +224,7 @@ function PortalRoute() {
     return <MyProfile studentId={studentId} />;
   }, [activeBucketFromUrl, cluster, dataVersion, page, preferences, selections, studentId, studentName]);
 
-  if (authenticatedStudent !== studentId) return <Navigate to="/KLEF/8-2/GBS.php" replace />;
+  if (authenticatedStudent !== studentId) return <Navigate to="/8-2/GBS.php" replace />;
 
   return (
     <PortalShell
@@ -233,7 +233,7 @@ function PortalRoute() {
       studentId={studentId}
       onLogout={() => {
         signOut();
-        window.location.href = "/KLEF/8-2/GBS.php";
+        window.location.href = "/8-2/GBS.php";
       }}
     >
       {showGuidelines && (
@@ -251,19 +251,19 @@ export function PortalRoutes() {
   return (
     <Routes>
       {/* Primary GBS.php and login endpoints */}
-      <Route path="/" element={<Navigate to="/KLEF/8-2/GBS.php" replace />} />
-      <Route path="/login" element={<Navigate to="/KLEF/8-2/GBS.php" replace />} />
-      <Route path="/KLEF/8-2/GBS.php" element={<Login />} />
-      <Route path="/KLEF/8-2/GBS/Auth/Reset-Password-Steps.php" element={<Login />} />
+      <Route path="/" element={<Navigate to="/8-2/GBS.php" replace />} />
+      <Route path="/login" element={<Navigate to="/8-2/GBS.php" replace />} />
+      <Route path="/8-2/GBS.php" element={<Login />} />
+      <Route path="/8-2/GBS/Auth/Reset-Password-Steps.php" element={<Login />} />
       <Route path="/reset-password" element={<ResetPassword />} />
       <Route path="/reset-password.php" element={<ResetPassword />} />
 
       {/* Developer Information Endpoint */}
-      <Route path="/KLEF/8-2/Developer/G-Bhaanu-Sai.php" element={<Developer />} />
-      <Route path="/KLEF/8-2/Developer/G-Bhaanu-Sai" element={<Developer />} />
+      <Route path="/8-2/Developer/G-Bhaanu-Sai.php" element={<Developer />} />
+      <Route path="/8-2/Developer/G-Bhaanu-Sai" element={<Developer />} />
 
       {/* Administrator Portal Endpoints */}
-      <Route path="/KLEF/8-2/Admin/G-Bhaanu-Sai/:pageName?" element={<Admin />} />
+      <Route path="/8-2/Admin/G-Bhaanu-Sai/:pageName?" element={<Admin />} />
 
       {/* Primary Student Portal Routes (/8-2/{id}/{name}/Student/...) */}
       <Route
@@ -284,7 +284,7 @@ export function PortalRoutes() {
       />
       <Route path="/8-2/:studentId/:studentName/Student/:pageName" element={<PortalRoute />} />
 
-      <Route path="*" element={<Navigate to="/KLEF/8-2/GBS.php" replace />} />
+      <Route path="*" element={<Navigate to="/8-2/GBS.php" replace />} />
     </Routes>
   );
 }
