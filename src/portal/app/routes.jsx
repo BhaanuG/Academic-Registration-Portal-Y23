@@ -284,32 +284,6 @@ export function PortalRoutes() {
       />
       <Route path="/8-2/:studentId/:studentName/Student/:pageName" element={<PortalRoute />} />
 
-      {/* Deep Structured Routes for Subject Selection and Faculty Preferences (Legacy /KLEF/8-2) */}
-      <Route
-        path="/KLEF/8-2/:studentId/:studentName/Subject-Selection/:bucketNum/:bucketCode.php"
-        element={<PortalRoute />}
-      />
-      <Route
-        path="/KLEF/8-2/:studentId/:studentName/Subject-Selection/:bucketNum/:bucketCode"
-        element={<PortalRoute />}
-      />
-      <Route
-        path="/KLEF/8-2/:studentId/:studentName/Faculty-Preferences/:bucketNum/:bucketCode/:courseName/:courseCode.php"
-        element={<PortalRoute />}
-      />
-      <Route
-        path="/KLEF/8-2/:studentId/:studentName/Faculty-Preferences/:bucketNum/:bucketCode/:courseName/:courseCode"
-        element={<PortalRoute />}
-      />
-
-      {/* Standard Student Portal Endpoints */}
-      <Route path="/KLEF/8-2/:studentId/:studentName/:pageName" element={<PortalRoute />} />
-
-      {/* Legacy backwards-compatible routes */}
-      <Route path="/KLEF/3-2/Developer/G-Bhaanu-Sai" element={<Developer />} />
-      <Route path="/KLEF/3-2/Admin/G-Bhaanu-Sai/:pageName?" element={<Admin />} />
-      <Route path="/KLEF/3-2/:studentId/:studentName/:pageName" element={<PortalRoute />} />
-
       <Route path="*" element={<Navigate to="/KLEF/8-2/GBS.php" replace />} />
     </Routes>
   );
