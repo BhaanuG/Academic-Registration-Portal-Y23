@@ -4,8 +4,9 @@ import { BookOpen, Boxes, GraduationCap, UserRound, Plus, ArrowRight, ShieldChec
 
 const clusterLabel = (id) => (id === "UNVERIFIED" ? "Pending verification" : String(id || "").replace("-", " "));
 
-function Breakdown({ title, rows }) {
-  const total = rows.reduce((sum, row) => sum + row.count, 0) || 1;
+// of: what the percentage is out of (defaults to the rows' sum); null shows plain counts.
+function Breakdown({ title, rows, of }) {
+  const total = (of === undefined ? rows.reduce((sum, row) => sum + row.count, 0) : of) || 1;
   return (
     <div>
       <h3 className="mb-2 text-sm font-bold text-slate-800">{title}</h3>
@@ -14,7 +15,7 @@ function Breakdown({ title, rows }) {
           <li key={row.label} className="flex items-center justify-between gap-3 rounded border border-slate-200 bg-white px-3 py-1.5">
             <span className="min-w-0 truncate text-slate-700">{row.label}</span>
             <strong className="shrink-0 text-slate-900">
-              {row.count} <span className="font-normal text-slate-500">({Math.round((row.count / total) * 100)}%)</span>
+              {row.count} {of !== null && <span className="font-normal text-slate-500">({Math.round((row.count / total) * 100)}%)</span>}
             </strong>
           </li>
         ))}
@@ -231,7 +232,7 @@ export default function AdminDashboard({ summary, stats, onNavigate, onQuickCrea
             </div>
           </div>
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            <Breakdown title="Registration" rows={[
+            <Breakdown title="Registration" of={summary.students.length} rows={[
               { label: "Started", count: registrations.started || 0 },
               { label: "Finalized", count: registrations.finalized || 0 },
             ]} />
@@ -239,9 +240,9 @@ export default function AdminDashboard({ summary, stats, onNavigate, onQuickCrea
             <Breakdown title="CRT / Non-CRT" rows={(stats.crtDist || []).map((r) => ({ label: r.category, count: r.count }))} />
             <Breakdown title="Placement" rows={(stats.placementDist || []).map((r) => ({ label: r.placement_status || "—", count: r.count }))} />
             <Breakdown title="Add-on" rows={(stats.addonDist || []).map((r) => ({ label: r.addon_status || "—", count: r.count }))} />
-            <Breakdown title="Needs attention" rows={[
+            <Breakdown title="Needs attention" of={null} rows={[
               { label: "Clusters not verified", count: discrepancies.unverifiedClusters || 0 },
-              { label: "Allocations without section", count: discrepancies.missingSections || 0 },
+              { label: "Course assignments without a section", count: discrepancies.missingSections || 0 },
             ]} />
           </div>
         </section>
