@@ -459,18 +459,18 @@
 }
 
 .drawer-actions .primary-btn {
-  background: #2563eb !important;
+  background: #d97706 !important;
   color: #ffffff !important;
   border-radius: 10px !important;
   padding: 0.75rem 1.25rem !important;
   font-weight: 600 !important;
   font-size: 0.875rem !important;
-  box-shadow: 0 4px 12px rgba(37, 99, 235, 0.25) !important;
+  box-shadow: 0 4px 12px rgba(217, 119, 6, 0.25) !important;
   transition: all 0.15s ease !important;
 }
 
 .drawer-actions .primary-btn:hover {
-  background: #1d4ed8 !important;
-  box-shadow: 0 6px 16px rgba(37, 99, 235, 0.35) !important;
+  background: #b45309 !important;
+  box-shadow: 0 6px 16px rgba(180, 83, 9, 0.35) !important;
 }
 
