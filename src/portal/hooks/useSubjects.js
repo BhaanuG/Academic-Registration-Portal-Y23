@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { readLocalRecord, writeLocalRecord } from "../services/api";
-import { getSelectionStorageKey, initialSelections } from "../services/subjectService";
+import { getSelectionStorageKey } from "../services/subjectService";
 
 export function useSubjects(studentId) {
   const storageKey = getSelectionStorageKey(studentId);
   const [selections, setSelections] = useState(() =>
-    readLocalRecord(storageKey, initialSelections),
+    readLocalRecord(storageKey, {}),
   );
 
   // Synchronize remote database subject selections on student mount
@@ -20,7 +20,7 @@ export function useSubjects(studentId) {
             ...res.data,
           }));
           writeLocalRecord(storageKey, {
-            ...readLocalRecord(storageKey, initialSelections),
+            ...readLocalRecord(storageKey, {}),
             ...res.data,
           });
         }
