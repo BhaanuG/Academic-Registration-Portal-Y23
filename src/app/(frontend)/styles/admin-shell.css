@@ -693,8 +693,14 @@
 .page-shell-admin .reset-submit-btn,
 .admin-modal .primary-btn,
 .admin-modal button[type="submit"],
-.student-detail-drawer .primary-btn {
+.admin-modal-overlay .primary-btn,
+.admin-modal-overlay button[type="submit"],
+.admin-modal-overlay .bg-blue-600,
+.student-detail-drawer .primary-btn,
+.student-detail-drawer .bg-blue-600,
+.student-detail-drawer-scrim .bg-blue-600 {
   background: #d97706 !important;
+  background-color: #d97706 !important;
   border-color: #b45309 !important;
   color: #ffffff !important;
 }
@@ -704,7 +710,13 @@
 .page-shell-admin .reset-submit-btn:hover:not(:disabled),
 .admin-modal .primary-btn:hover:not(:disabled),
 .admin-modal button[type="submit"]:hover:not(:disabled),
-.student-detail-drawer .primary-btn:hover:not(:disabled) {
+.admin-modal-overlay .primary-btn:hover:not(:disabled),
+.admin-modal-overlay button[type="submit"]:hover:not(:disabled),
+.admin-modal-overlay .bg-blue-600:hover:not(:disabled),
+.student-detail-drawer .primary-btn:hover:not(:disabled),
+.student-detail-drawer .bg-blue-600:hover:not(:disabled),
+.student-detail-drawer-scrim .bg-blue-600:hover:not(:disabled) {
   background: #b45309 !important;
+  background-color: #b45309 !important;
   border-color: #92400e !important;
 }
