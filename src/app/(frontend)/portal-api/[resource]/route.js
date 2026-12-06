@@ -215,7 +215,8 @@ export const GET = handler(async (request, { params }) => {
     const db = await getDb()
     const student = await db.collection('students').findOne({ _id: studentId })
     if (!student) throw new HttpError(404, 'Student record not found.')
-    // Who looked at whose password, and when. Written first, so it cannot be skipped.
+    // Who opened this password view, and when. Written first, so it cannot be skipped. A password that is
+    // still the mobile number is also visible wherever admins see the number (list, export).
     await db.collection('password_views').insertOne({ studentId, adminId: account._id, adminName: account.name, at: new Date() })
     return { password: await readStudentPassword(student) }
   }

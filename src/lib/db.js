@@ -40,6 +40,13 @@ export class HttpError extends Error {
 export function handler(fn) {
   return async (...args) => {
     try {
+      // Changes only from this site's own pages. SameSite=Lax cookies still ride along from sibling
+      // *.klef.me sites, so a browser-sent Origin from anywhere else is refused.
+      const [request] = args
+      const origin = request?.headers?.get('origin')
+      if (origin && !['GET', 'HEAD'].includes(request.method) && (!URL.canParse(origin) || new URL(origin).host !== request.headers.get('host'))) {
+        throw new HttpError(403, 'Requests from other websites are not allowed.')
+      }
       return NextResponse.json(
         { ok: true, ...(await fn(...args)) },
         { headers: { 'Cache-Control': 'no-store' } },
