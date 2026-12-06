@@ -1,81 +1,47 @@
-# Contributor Covenant Code of Conduct
+# Code of conduct
 
-## Our Pledge
+[← README](../README.md) · See also: [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
-We as members, contributors, and leaders pledge to make participation in our community a harassment-free experience for everyone, regardless of age, body size, visible or invisible disability, ethnicity, sex characteristics, gender identity and expression, level of experience, education, socio-economic status, nationality, personal appearance, race, caste, color, religion, or sexual identity and orientation.
+## Our pledge
 
-We pledge to act and interact in ways that contribute to an open, welcoming, diverse, inclusive, and healthy community.
+We want taking part in this project to be free of harassment for everyone, regardless of age, body size, visible or invisible disability, ethnicity, sex characteristics, gender identity and expression, level of experience, education, socio-economic status, nationality, personal appearance, race, caste, colour, religion, or sexual identity and orientation.
 
----
+## What we expect
 
-## Our Standards
+- Be kind and patient, also with beginners.
+- Respect other opinions and experiences.
+- Give feedback about the work, not the person, and accept it gracefully.
+- Own your mistakes, say sorry to those affected, and learn from them.
+- Think about what is best for the students who use the portal.
 
-Examples of behavior that contributes to a positive environment for our community include:
+## What we do not accept
 
-* Demonstrating empathy and kindness toward other people
-* Being respectful of differing opinions, viewpoints, and experiences
-* Giving and gracefully accepting constructive feedback
-* Accepting responsibility and apologizing to those affected by our mistakes, and learning from the experience
-* Focusing on what is best not just for us as individuals, but for the overall community and university ecosystem
+- Insults, mockery, and personal or political attacks
+- Sexual language, images or attention of any kind
+- Harassment, in public or in private
+- Publishing someone's private information without their permission. **This includes any student data from the portal.**
+- Using access to the portal to look at someone's data without a reason
+- Anything else that would be out of place in a professional setting
 
-Examples of unacceptable behavior include:
+## Where it applies
 
-* The use of sexualized language or imagery, and sexual attention or advances of any kind
-* Trolling, insulting or derogatory comments, and personal or political attacks
-* Public or private harassment
-* Publishing others' private information, such as a physical or email address, without their explicit permission
-* Other conduct which could reasonably be considered inappropriate in a professional setting
+In this repository, its issues and pull requests, and wherever someone represents the project.
 
----
+## Reporting
 
-## Enforcement Responsibilities
+Email **Bhaanugali@gmail.com**. Reports are read promptly, handled fairly, and the reporter's privacy is respected. If your report is about the maintainer, contact the department instead.
 
-Community leaders are responsible for clarifying and enforcing our standards of acceptable behavior and will take appropriate and fair corrective action in response to any behavior that they deem inappropriate, threatening, offensive, or harmful.
+## Consequences
 
-Community leaders have the right and responsibility to remove, edit, or reject comments, commits, code, wiki edits, issues, and other contributions that are not aligned to this Code of Conduct, and will communicate reasons for moderation decisions when appropriate.
+| | For | What happens |
+| --- | --- | --- |
+| 1. Correction | Unprofessional or unwelcome behaviour | A private note about what was wrong; possibly a request to apologise |
+| 2. Warning | One serious or several smaller incidents | No contact with the people involved for a set time |
+| 3. Temporary ban | A serious violation | No part in the project for a set time |
+| 4. Permanent ban | A pattern of violations, or harassment | No further part in the project |
 
----
+Misusing student data is also reported to the department.
 
-## Scope
+## Source
 
-This Code of Conduct applies within all community spaces, and also applies when an individual is officially representing the community in public spaces. Examples of representing our community include using an official e-mail address, posting via an official social media account, or acting as an appointed representative at an online or offline event.
-
----
-
-## Enforcement
-
-Instances of abusive, harassing, or otherwise unacceptable behavior may be reported to the project lead at:
-
-**[Bhaanugali@gmail.com](mailto:Bhaanugali@gmail.com)** (cc: **[2400030952@kluniversity.in](mailto:2400030952@kluniversity.in)**)
-
-All complaints will be reviewed and investigated promptly and fairly. All community leaders are obligated to respect the privacy and security of the reporter of any incident.
-
----
-
-## Enforcement Guidelines
-
-Community leaders will follow these Community Impact Guidelines in determining the consequences for any action they deem in violation of this Code of Conduct:
-
-### 1. Correction
-**Community Impact**: Use of inappropriate language or other behavior deemed unprofessional or unwelcome in the community.  
-**Consequence**: A private, written warning from community leaders, providing clarity around the nature of the violation and an explanation of why the behavior was inappropriate. A public apology may be requested.
-
-### 2. Warning
-**Community Impact**: A violation through a single incident or series of actions.  
-**Consequence**: A warning with consequences for continued behavior. No interaction with the people involved, including unsolicited interaction with those enforcing the Code of Conduct, for a specified period of time. This includes avoiding interactions in community spaces as well as external channels like social media. Violating these terms may lead to a temporary or permanent ban.
-
-### 3. Temporary Ban
-**Community Impact**: A serious violation of community standards, including sustained inappropriate behavior.  
-**Consequence**: A temporary ban from any sort of interaction or public communication with the community for a specified period of time. No public or private interaction with the people involved, including unsolicited interaction with those enforcing the Code of Conduct, is allowed during this period. Violating these terms may lead to a permanent ban.
-
-### 4. Permanent Ban
-**Community Impact**: Demonstrating a pattern of violation of community standards, including sustained inappropriate behavior, harassment of an individual, or aggression toward or disparagement of classes of individuals.  
-**Consequence**: A permanent ban from any sort of public interaction within the community.
-
----
-
-## Attribution
-
-This Code of Conduct is adapted from the [Contributor Covenant](https://www.contributor-covenant.org), version 2.1, available at [https://www.contributor-covenant.org/version/2/1/code_of_conduct.html](https://www.contributor-covenant.org/version/2/1/code_of_conduct.html).
-
-For answers to common questions about this code of conduct, see the FAQ at [https://www.contributor-covenant.org/faq](https://www.contributor-covenant.org/faq).
+Adapted from the [Contributor Covenant](https://www.contributor-covenant.org), version 2.1.

@@ -1,47 +1,75 @@
-# Security Policy
+# Security policy
 
-## Supported Versions
+[← README](../README.md) · See also: [API](API.md) · [Database](DATABASE.md) · [Deployment](DEPLOYMENT.md)
 
-The following table indicates which versions of the Academic Registration Portal (Y23) currently receive security patches and updates:
+## Reporting a problem
 
-| Version | Next.js Engine | Supported | Security Maintenance Status |
-| :--- | :--- | :---: | :--- |
-| **v1.2.x (Current)** | `Next.js 16.4.6` | :white_check_mark: | Actively supported & patched |
-| **v1.1.x** | `Next.js 16.4.2` | :x: | Deprecated (Upgraded to 16.4.6) |
-| **v1.0.x** | Legacy Next.js | :x: | Unsupported |
+Please **do not open a public issue**. Email **Bhaanugali@gmail.com** with what you found, how to repeat it and what it allows.
 
----
+Use only your own account, do not look at other people's data, and do not try to overload the portal. We will answer as soon as we can and tell you when it is fixed.
 
-## Reporting a Vulnerability
+Only the current `main` branch, the version that is live, is supported.
 
-We prioritize the security and integrity of student and institutional academic records. If you discover a security vulnerability, we request that you practice responsible disclosure.
+## How it is protected
 
-### ⚠️ Please Do NOT Open Public GitHub Issues for Security Vulnerabilities
+### Accounts
 
-Public issues expose academic records and credentials before a patch can be applied. Instead, follow this reporting protocol:
+| | |
+| --- | --- |
+| Sign-in | Passwords are checked against salted **scrypt** hashes (16-byte random salt). An unknown ID takes as long as a wrong password. |
+| Sessions | An `httpOnly`, `SameSite=Lax`, `Secure` (in production) cookie named `klef_portal_session`. Its contents are signed with HMAC-SHA-256 and checked in constant time. It lasts 8 hours. |
+| Tied to the password | The cookie holds a signature of the password hash. Changing or resetting the password ends every other session, on the next request. |
+| New passwords | At least 8 characters with a capital letter, small letter, number and symbol |
+| Guessing | Limited per ID and network, and per network ([numbers](API.md#limits)). Over a network limit, only wrong passwords are refused, so a busy campus network does not lock out students who type the right password. |
+| Roles | Student or administrator, checked on the server for every request. A student can never read another student's data. |
 
-1. **Email Details Privately**:
-   Send an encrypted or direct email to the lead architect and security administrator:
-   - **Primary Contact**: `Bhaanugali@gmail.com`
-   - **Institutional Contact**: `2400030952@kluniversity.in`
+### Passwords administrators can read
 
-2. **Information to Include**:
-   - A detailed description of the vulnerability.
-   - The specific route or component affected (e.g. `/portal-api/auth`, `eligibilityEngine.js`, or session handling).
-   - Clear, reproducible step-by-step instructions or proof-of-concept payload.
-   - Potential impact if exploited (e.g. unauthorized preference modification, privilege escalation).
+The department asked for administrators to be able to tell students the password they chose. This is a deliberate trade-off, so it is described here in full.
 
-3. **Response Timelines**:
-   - **Initial Acknowledgment**: Within **24 hours**.
-   - **Triage & Assessment**: Within **48 hours**.
-   - **Patch Delivery & Coordinated Release**: Within **3 to 7 business days** depending on vulnerability severity.
+- When a **student** chooses a password, the server stores the hash used for signing in **and** a copy encrypted with **AES-256-GCM** (random 12-byte IV, authentication tag). Administrator passwords have no such copy.
+- The key is derived from `SESSION_SECRET` with HKDF-SHA-256. That secret exists only in the server's environment. A copy of the database alone does not reveal the passwords. Someone with **both** the database and that secret could read them.
+- The copy is authenticated together with the student's ID and hash, so it cannot be moved to another account, and it stops opening once the password changes.
+- Only a signed-in administrator can request it, for one student at a time, and each request is written to `password_views` before the answer is sent.
+- It is never part of any list, export or student answer.
+- Students are told on the page where they change their password that administrators can see it.
 
----
+To end this practice, in `src/app/(frontend)/portal-api/auth/route.js` use `hashPassword` for students too, instead of `chosenPasswordFields`, and remove `passwordCipher` from every student.
 
-## Security Architecture Principles
+### Aadhaar and APAAR
 
-This project enforces strict zero-trust operational security guidelines:
-- **Zero Hardcoded Secrets**: No administrative passwords or tokens are stored in source code.
-- **Timing-Safe Cryptography**: All authentications utilize `crypto.timingSafeEqual()` (`safeCompare`) to protect against side-channel timing analysis.
-- **100% Parameterized Statements**: All queries against `.data/academic_portal.sqlite` use bound parameters to prevent SQL injection.
-- **Signed Session Tokens**: Authentication sessions are cryptographically signed using HMAC keys with strict expiration boundaries.
+- Stored in full, but every response shows only the last four digits (`XXXX XXXX 1234`), including the student's own profile.
+- The full number is returned only by `POST /portal-api/reveal-student-credential`, to the student for their own record or to an administrator. Reveals are not written to the log (see [known risks](#known-risks)).
+- Sending a masked value back to the server does not change the stored number.
+
+### Data
+
+- A write from another website is refused: when the `Origin` header names a different host, the request gets `403`.
+- Only listed fields can be written, and types are checked, so database operators cannot be passed in. Sign-in IDs must be exactly 10 digits, and passwords are limited to 200 characters.
+- CSV exports neutralise text that Excel would run as a formula.
+- Error details stay in the server log. Users get a plain message.
+- Answers from the API are never cached.
+
+## Known risks
+
+These are things the code does by design or does not yet do. Each one is also listed in the relevant guide.
+
+- **A student's first password is their mobile number.** Anyone who knows the number can sign in until the student changes the password. The portal tells students to change it. Administrators can see the mobile number in the student list and in exports, and that number is the password until the student changes it.
+- **Administrators can read the passwords students chose** (above). A compromised administrator account can read every student's chosen password, one at a time, with a record kept.
+- **Reveals are not logged.** The Aadhaar, APAAR and contact-number reveals are not written to `password_views`. Only chosen-password lookups are.
+- **Losing `SESSION_SECRET` loses the chosen passwords for administrators.** Sign-in keeps working, but the encrypted copies can no longer be opened.
+- **Sign-in limits use the first address in `x-forwarded-for`.** On Vercel that header is set by the platform. Running the portal elsewhere without a trusted proxy would make the per-network limits easy to bypass.
+- **There is no CSRF token.** Cookies are `SameSite=Lax`, which blocks cross-site form posts. Every write whose `Origin` header names another host is refused with `403`. A request that sends no `Origin` header is not checked against this, so the cookie rules are what protect it then.
+
+## For administrators
+
+- Change the first password at once and do not share accounts.
+- Remove admins who no longer need access.
+- Treat exports as confidential and delete them after use.
+- Reset students' passwords only for the student who asks. Check who you are talking to first.
+- Ask students to change their first password on the first day.
+
+## For maintainers
+
+- Secrets live only in Vercel and in a local `.env`. Keep `atlas-credentials-*.env`, `one-time-passwords-*.csv` and any export out of the repository.
+- If a secret or personal data was ever committed, change the secret and have the data removed from the Git history. A new commit does not remove it.

@@ -1,39 +1,32 @@
-# Accessibility Statement (A11y)
+# Accessibility
 
-The **Academic Registration Portal (Y23)** is engineered to ensure that digital academic registration is equitable, accessible, and barrier-free for all students, faculty members, and administrative staff, including individuals with visual, auditory, motor, or cognitive disabilities.
+[← README](../README.md) · See also: [Student guide](STUDENT_GUIDE.md) · [Contributing](CONTRIBUTING.md)
 
----
+Everyone in the batch should be able to use the portal, on any device and with the keyboard or a screen reader. We aim for [WCAG 2.2](https://www.w3.org/TR/WCAG22/) level AA. It has **not been formally audited**, so we do not claim full conformance.
 
-## Standards & Conformance
+## What is supported
 
-We strive to conform to the **Web Content Accessibility Guidelines (WCAG) 2.1 Level AA** benchmarks:
+| | |
+| --- | --- |
+| Screen sizes | Laid out for phones, tablets, laptops and large monitors. Pages do not scroll sideways; wide tables scroll inside their box. |
+| Touch | On touch screens, buttons and list entries are at least 42 px high |
+| Dropdowns | The portal's own dropdown (`Select`) is a combo box with a listbox. Arrow keys, Home, End, Enter, Space and Escape work, and it reports which option is active. |
+| Dialogs | Marked as dialogs (`aria-modal`); many close with Escape |
+| Messages | Error banners announce themselves in the places where they use an alert role. Messages disappear after 7 seconds. |
+| Forms | Labels on fields; the password rules update while typing |
+| Motion | Animations are switched off when the device asks for reduced motion |
+| Zoom | Browser zoom is not blocked |
 
-- **Perceivable**: All UI elements maintain accessible contrast ratios. Text badges, status indicators, and course tags use distinct luminance and color definitions that exceed the 4.5:1 minimum contrast threshold.
-- **Operable**: All critical interactive controls—including the Date of Birth calendar picker, faculty ranking dropdowns (`PreferenceSelect`), and the mandatory registration guidelines modal—are fully operable via standard keyboard navigation (Tab, Shift+Tab, Enter, Space, Escape).
-- **Understandable**: The multi-step registration workflow provides clear contextual headings, validation alerts, and non-ambiguous error feedback.
-- **Robust**: The application utilizes semantic HTML5 structural elements (`<header>`, `<nav>`, `<main>`, `<footer>`, `<button>`, `<table>`) and ARIA roles for screen reader compatibility.
+## Known gaps
 
----
+- Keyboard focus is not always kept inside an open dialog.
+- Messages that disappear after 7 seconds may be too quick for some people.
+- Success messages are not always announced to screen readers.
+- In some admin tables, opening a record's details by clicking its row works only with a mouse. The buttons at the end of the row work with the keyboard.
+- Scroll bars are hidden in places, so it is less obvious that a page continues.
+- The PDF and PNG downloads are not tagged for screen readers. The same information is on the pages.
+- Colour contrast has not been measured everywhere, including the navy header and the blue links.
 
-## Built-In Accessibility Features
+## Tell us
 
-1. **Keyboard Navigability & Focus Management**:
-   - Focus states feature visible high-contrast focus rings (`focus-visible: ring-2`).
-   - Modal overlays (`RegistrationGuidelinesModal`, `RecordModal`) automatically capture and trap focus until dismissed, and support instant closure via the `Escape` key.
-2. **Color Independence**:
-   - Statuses (e.g. `FINALIZED`, `EDITABLE`, `Mandatory`, `Prescribed`) are accompanied by textual labels and geometric icons, never relying on color alone.
-3. **Screen Reader Compatibility**:
-   - Icon-only interactive buttons (such as the top-right `<LogOut />` button and mobile navigation triggers) include explicit `aria-label` attributes (`aria-label="Sign out"`).
-4. **Fluid Responsiveness & Zoom Support**:
-   - Layouts are tested up to 200% browser zoom without layout breakage or overlapping text.
-
----
-
-## Feedback & Reporting Accessibility Barriers
-
-If you encounter an accessibility barrier or require an alternate format to complete course registration, please contact:
-
-- **Accessibility Lead**: Bhaanu G (Bhaanu Gali)
-- **Email**: `Bhaanugali@gmail.com` (cc: `2400030952@kluniversity.in`)
-
-Please include the page URL or screen name and the assistive technology you were using. We aim to respond to accessibility reports within **48 hours**.
+If something stops you from using the portal, email **Bhaanugali@gmail.com** with the page, your device and browser, and what happened. If it stops you from making your choices, say so, and the department can help you directly.
