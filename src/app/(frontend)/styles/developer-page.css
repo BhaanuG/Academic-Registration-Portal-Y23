@@ -19,7 +19,7 @@
   max-width: none;
   box-sizing: border-box;
   margin: 0 auto;
-  padding: 32px clamp(20px, 5.5vw, 76px) 64px;
+  padding: 16px clamp(20px, 5.5vw, 76px) 48px;
 }
 
 /* University Header aligned to the same full-width container */
@@ -28,8 +28,8 @@
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  padding-bottom: 16px;
-  margin-bottom: 16px;
+  padding-bottom: 0;
+  margin-bottom: 14px;
 }
 
 .developer-reference-header .return-portal {
