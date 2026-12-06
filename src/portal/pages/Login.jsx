@@ -26,7 +26,7 @@ export default function Login() {
   useEffect(() => {
     if (!activeUser) return;
     if (activeRole === "admin") {
-      navigate("/8-2/Admin/G-Bhaanu-Sai/Dashboard.php", { replace: true });
+      navigate("/4-2/Admin/G-Bhaanu-Sai/Dashboard.php", { replace: true });
     } else {
       let lastPage = "overview";
       try {
@@ -41,7 +41,7 @@ export default function Login() {
   const [error, setError] = useState("");
   const [showResetModal, setShowResetModal] = useState(false);
 
-  const RESET_STEPS_PATH = "/8-2/GBS/Auth/Reset-Password-Steps.php";
+  const RESET_STEPS_PATH = "/4-2/GBS/Auth/Reset-Password-Steps.php";
 
   useEffect(() => {
     // If user navigates directly to reset steps URL or presses back/forward
@@ -58,7 +58,7 @@ export default function Login() {
   const closeResetModal = () => {
     setShowResetModal(false);
     if (window.location.pathname === RESET_STEPS_PATH) {
-      window.history.pushState(null, "", "/8-2/GBS.php");
+      window.history.pushState(null, "", "/4-2/GBS.php");
     }
   };
 
@@ -138,10 +138,10 @@ export default function Login() {
     const activeStudent = getAuthenticatedStudent();
     if (activeStudent) {
       if (activeStudent === "8897337687") {
-        navigate("/8-2/Admin/G-Bhaanu-Sai/Dashboard.php");
+        navigate("/4-2/Admin/G-Bhaanu-Sai/Dashboard.php");
       } else {
         const lastRoute = getLastRoute();
-        if (lastRoute && lastRoute.includes(`/8-2/${activeStudent}/`)) {
+        if (lastRoute && lastRoute.includes(`/4-2/${activeStudent}/`)) {
           navigate(lastRoute);
         } else {
           fetch(`/portal-api/student-profile?studentId=${activeStudent}`)
@@ -190,7 +190,7 @@ export default function Login() {
         }
         createSession(studentId, "admin");
         signIn(studentId);
-        navigate("/8-2/Admin/G-Bhaanu-Sai/Dashboard.php");
+        navigate("/4-2/Admin/G-Bhaanu-Sai/Dashboard.php");
         return;
       } catch {
         return setError("Authentication service unavailable. Please retry.");
@@ -241,7 +241,7 @@ export default function Login() {
         : 'Student';
       signIn(studentId);
       const lastRoute = getLastRoute();
-      if (lastRoute && lastRoute.includes(`/8-2/${studentId}/`)) {
+      if (lastRoute && lastRoute.includes(`/4-2/${studentId}/`)) {
         navigate(lastRoute);
       } else {
         let lastPage = "overview";

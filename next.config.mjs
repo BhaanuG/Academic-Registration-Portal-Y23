@@ -39,12 +39,12 @@ const nextConfig = {
     return [
       {
         source: '/',
-        destination: '/8-2/GBS.php',
+        destination: '/4-2/GBS.php',
         permanent: false,
       },
       {
         source: '/login',
-        destination: '/8-2/GBS.php',
+        destination: '/4-2/GBS.php',
         permanent: false,
       },
     ]
