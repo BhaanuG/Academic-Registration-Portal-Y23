@@ -28,7 +28,11 @@ export default function Login() {
     if (activeRole === "admin") {
       navigate("/KLEF/8-2/Admin/G-Bhaanu-Sai/Dashboard.php", { replace: true });
     } else {
-      navigate(portalPath(activeUser, "Student", "overview"), { replace: true });
+      let lastPage = "overview";
+      try {
+        lastPage = localStorage.getItem(`klef-last-page-${activeUser}`) || "overview";
+      } catch {}
+      navigate(portalPath(activeUser, "Student", lastPage), { replace: true });
     }
   }, [activeUser, activeRole, navigate]);
   const [studentId, setStudentId] = useState("");
