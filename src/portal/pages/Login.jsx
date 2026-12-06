@@ -152,7 +152,9 @@ export default function Login() {
                 const studentSlug = studentRecord.name
                   ? studentRecord.name.replace(/[^a-zA-Z0-9]+/g, "-").replace(/^-+|-+$/g, "")
                   : "Student";
-                navigate(portalPath(activeStudent, studentSlug, "overview"));
+                let lastPage = "overview";
+                try { lastPage = localStorage.getItem(`klef-last-page-${activeStudent}`) || "overview"; } catch {}
+                navigate(portalPath(activeStudent, studentSlug, lastPage));
               }
             })
             .catch(() => {});
@@ -242,7 +244,9 @@ export default function Login() {
       if (lastRoute && lastRoute.includes(`/KLEF/8-2/${studentId}/`)) {
         navigate(lastRoute);
       } else {
-        navigate(portalPath(studentId, studentSlug, "overview"));
+        let lastPage = "overview";
+        try { lastPage = localStorage.getItem(`klef-last-page-${studentId}`) || "overview"; } catch {}
+        navigate(portalPath(studentId, studentSlug, lastPage));
       }
     } catch {
       return setError("Unable to authenticate at this time. Please check your network connection.");
