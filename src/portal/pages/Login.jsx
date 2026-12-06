@@ -28,7 +28,7 @@ export default function Login() {
     if (activeRole === "admin") {
       navigate("/KLEF/8-2/Admin/G-Bhaanu-Sai/Dashboard.php", { replace: true });
     } else {
-      navigate(portalPath(activeUser, "overview"), { replace: true });
+      navigate(portalPath(activeUser, "Student", "overview"), { replace: true });
     }
   }, [activeUser, activeRole, navigate]);
   const [studentId, setStudentId] = useState("");
