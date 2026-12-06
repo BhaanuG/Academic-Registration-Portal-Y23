@@ -27,6 +27,15 @@ The portal runs on **Vercel** and its data is in **MongoDB Atlas**. Vercel build
 
 The server refuses to sign anyone in if `SESSION_SECRET` is missing or shorter than 32 characters, in Preview as well as Production.
 
+### Domain on Cloudflare
+
+The DNS for `klef.me` is on Cloudflare (nameservers `daphne.ns.cloudflare.com` and `max.ns.cloudflare.com`). The site `y23cse2registrations.klef.me` runs on Vercel, so:
+
+1. In Vercel, **Settings → Domains**, add `y23cse2registrations.klef.me`. Vercel shows the DNS record to add.
+2. In Cloudflare, open `klef.me` → **DNS → Records → Add record**, and add the record Vercel showed. It is usually a CNAME: name `y23cse2registrations`, target `cname.vercel-dns.com`.
+3. Set the cloud to **DNS only** (grey). This is what Vercel recommends. Vercel then issues the HTTPS certificate itself.
+4. If the cloud is left **Proxied** (orange), open **SSL/TLS → Overview** in Cloudflare and set the mode to **Full (strict)**. Otherwise the connection to Vercel is not checked.
+
 ### Region
 
 This repository has **no `vercel.json`**, so the functions run in Vercel's default region. Sign-in can be noticeably slower when the server is far from the database. To keep the server in Mumbai, next to the database, add a file named `vercel.json` in the root:

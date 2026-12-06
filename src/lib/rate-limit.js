@@ -1,5 +1,6 @@
 import { after } from 'next/server'
 import { HttpError } from './db'
+import { clientIp } from './client-ip'
 
 const MINUTE = 60 * 1000
 
@@ -33,7 +34,7 @@ export const limitAccount = (db, { role, username }) =>
  * Counters that do not depend on each other are updated together: every trip to the database counts.
  */
 export async function limitPasswordCheck(db, request, username) {
-  const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local'
+  const ip = clientIp(request)
   const busy = soft(hit(db, { key: `login|${ip}`, max: 1000, message: 'The portal is busy on this network. Please wait a minute.' }))
   // Failures across all accounts: stops one address trying common passwords on everyone.
   const failureCount = soft(hit(db, {

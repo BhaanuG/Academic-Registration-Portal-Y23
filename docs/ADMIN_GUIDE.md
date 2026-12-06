@@ -2,7 +2,7 @@
 
 [← README](../README.md) · See also: [Student guide](STUDENT_GUIDE.md) · [Security](SECURITY.md) · [Database](DATABASE.md) · [Deployment](DEPLOYMENT.md)
 
-Administrators sign in on the same page as students, with a 10-digit admin ID.
+Administrators sign in on the same page as students, with a 10-digit admin ID. The current administrators are Bhaanu (`8897337687`) and Akhil (`9848944844`). Their first passwords are handed over privately; change yours in **My Profile** at once.
 
 ## The pages
 

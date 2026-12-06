@@ -58,7 +58,7 @@ These are things the code does by design or does not yet do. Each one is also li
 - **Administrators can read the passwords students chose** (above). A compromised administrator account can read every student's chosen password, one at a time, with a record kept.
 - **Reveals are not logged.** The Aadhaar, APAAR and contact-number reveals are not written to `password_views`. Only chosen-password lookups are.
 - **Losing `SESSION_SECRET` loses the chosen passwords for administrators.** Sign-in keeps working, but the encrypted copies can no longer be opened.
-- **Sign-in limits use the first address in `x-forwarded-for`.** On Vercel that header is set by the platform. Running the portal elsewhere without a trusted proxy would make the per-network limits easy to bypass.
+- **Sign-in limits use the visitor's real address.** For requests that come through Cloudflare, the address is read from `cf-connecting-ip`. From any other address that header is ignored, so calling the `vercel.app` address directly cannot forge it.
 - **There is no CSRF token.** Cookies are `SameSite=Lax`, which blocks cross-site form posts. Every write whose `Origin` header names another host is refused with `403`. A request that sends no `Origin` header is not checked against this, so the cookie rules are what protect it then.
 
 ## For administrators
