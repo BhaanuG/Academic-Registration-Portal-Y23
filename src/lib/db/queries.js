@@ -361,8 +361,16 @@ export const academicDb = {
     const unverifiedClusters = db.prepare("SELECT COUNT(*) as count FROM students WHERE cluster_id = 'UNVERIFIED'").get().count;
     const missingSections = db.prepare("SELECT COUNT(*) as count FROM student_assigned_buckets WHERE lec_section IS NULL OR lec_section = 'NA' OR lec_section = ''").get().count;
 
+    const recentStudents = db.prepare(`
+      SELECT id, student_id as username, name, cluster_id as clusterId, residency_status as residencyStatus, updated_at as updatedAt
+      FROM students
+      ORDER BY updated_at DESC
+      LIMIT 5
+    `).all();
+
     return {
       students,
+      recentStudents,
       faculty,
       allocations,
       courses,
