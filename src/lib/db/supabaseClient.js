@@ -46,6 +46,7 @@ export async function getStudentPrivateDetails(studentId) {
     }
   } catch (err) {
     console.warn('[Supabase] Could not query student confidential details:', err.message);
+    privateDetailsCache.set(studentId, { data: null, ts: Date.now() - (CACHE_TTL_MS - 60000) });
   }
   return null;
 }
