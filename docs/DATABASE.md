@@ -2,7 +2,7 @@
 
 [← README](../README.md) · See also: [API](API.md) · [Deployment](DEPLOYMENT.md) · [Security](SECURITY.md)
 
-MongoDB Atlas, database `academic_registration` by default (`MONGODB_DB` changes it). Collections are created when first used. The only index the application creates itself is on `rate_limits.expiresAt`, created when the server first connects (`src/lib/db.js`).
+MongoDB Atlas, database `academic_registration` by default (`MONGODB_DB` changes it). Collections are created when first used. When the server first connects (`src/lib/db.js`) it creates four indexes: `rate_limits.expiresAt` (removes old counters), and `student_assigned_buckets.student_id`, `clusters.id` and `faculty.id`, which make one student's page a single trip to the database.
 
 Documents are built and checked in `src/lib/records.js`. Nothing outside the fields below can be written through the API. Stored students keep the snake_case column names of the original tables; the admin screens use camelCase names.
 
@@ -124,7 +124,7 @@ These are read by the eligibility engine, and nothing in the repository writes t
 | `clusters` | `id`, `name`, `section_range` (shown on the Cluster Selection page) |
 | `student_assigned_buckets` | `student_id`, `bucket_id`, `default_course_code`, `default_course_desc`, `is_mandatory`, `lec_section`, `prac_section`, `skill_section` |
 
-`student_assigned_buckets` is indexed on `student_id` by `scripts/fold-registrations.mjs`. `faculty_allocations` is indexed on `course_code` by the same script.
+`student_assigned_buckets` is indexed on `student_id` by the server (see above) and by `scripts/fold-registrations.mjs`. `faculty_allocations` is indexed on `course_code` by the same script.
 
 ## Records of what happened
 

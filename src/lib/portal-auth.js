@@ -62,6 +62,19 @@ export async function rememberDevice(username) {
   ;(await cookies()).set(DEVICE, `${username}.${id}.${sign(`device|${username}|${id}`)}`, cookieOptions(DEVICE_AGE))
 }
 
+/**
+ * Who the signed cookie names, checked only by its signature: no database trip, so a page can start
+ * loading while getAccount confirms the account still exists and the password has not changed.
+ * Never use it on its own to grant access.
+ */
+export async function signedSession() {
+  try {
+    return readToken((await cookies()).get(COOKIE)?.value)
+  } catch {
+    return null
+  }
+}
+
 export const accountCollection = (role) => (role === 'admin' ? 'admins' : 'students')
 
 /** The signed-in account document plus its role, or null. */

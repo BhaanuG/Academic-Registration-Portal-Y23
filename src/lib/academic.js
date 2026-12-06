@@ -6,7 +6,9 @@ import optionSheetRules from './optionSheetRules.json' with { type: 'json' }
 export const componentNames = { L: 'Lecture', T: 'Tutorial', P: 'Practical', S: 'Skill' }
 
 const strip = ({ _id, ...doc }) => doc
-const all = async (db, name) => (await db.collection(name).find().toArray()).map(strip)
+// A large batch brings a whole table in one trip; by default the driver stops after 101 documents.
+export const ONE_TRIP = { batchSize: 100000 }
+const all = async (db, name) => (await db.collection(name).find({}, ONE_TRIP).toArray()).map(strip)
 
 /** The reference tables, with the lookups the engine needs. */
 export async function loadTables(db) {
@@ -55,18 +57,27 @@ export async function loadTables(db) {
 
 /** A student with the assigned-bucket rows, or null. Never includes password fields. */
 export async function loadStudent(db, studentId) {
-  const doc = await db.collection('students').findOne({ _id: String(studentId) })
+  // One trip to the database: the student, their cluster, their counselor and their assigned buckets.
+  const [doc] = await db
+    .collection('students')
+    .aggregate([
+      { $match: { _id: String(studentId) } },
+      { $lookup: { from: 'clusters', localField: 'cluster_id', foreignField: 'id', as: '_cluster' } },
+      { $lookup: { from: 'faculty', localField: 'counselor_id', foreignField: 'id', as: '_counselor' } },
+      { $lookup: { from: 'student_assigned_buckets', localField: '_id', foreignField: 'student_id', as: '_rows' } },
+      { $project: { passwordHash: 0, passwordCipher: 0 } },
+    ])
+    .toArray()
   if (!doc) return null
-  const { _id, passwordHash, passwordCipher, ...student } = doc
-  const cluster = await db.collection('clusters').findOne({ id: student.cluster_id })
+  const { _id, _cluster, _counselor, _rows, ...student } = doc
+  const cluster = _cluster[0]
+  const counselor = student.counselor_id ? _counselor[0] : null
   student.cluster_name = cluster?.name ?? null
   student.cluster_range = cluster?.section_range ?? null
   // The counselor's designation and department come from the faculty list when the student row has none.
-  const counselor = student.counselor_id ? await db.collection('faculty').findOne({ id: student.counselor_id }) : null
   student.counselor_designation = student.counselor_designation || counselor?.designation || null
   student.counselor_dept = counselor?.department ?? null
-  const rows = (await db.collection('student_assigned_buckets').find({ student_id: doc._id }).toArray()).map(strip)
-  return { student, rows }
+  return { student, rows: _rows.map(strip) }
 }
 
 const ltpsOf = (c) =>
@@ -527,25 +538,45 @@ export function getRegistrationCatalogue(t, ctx) {
 /** Counts and breakdowns for the admin dashboard. */
 export async function getDashboardStats(db) {
   const count = (name, filter = {}) => db.collection(name).countDocuments(filter)
-  const group = async (field) =>
-    (await db.collection('students').aggregate([{ $group: { _id: `$${field}`, count: { $sum: 1 } } }]).toArray()).map(({ _id, count }) => ({ [field]: _id, count }))
-  const [students, faculty, allocations, courses, buckets, assignedBuckets, clusters, types, placement, addon, unverifiedClusters, missingSections, started, finalized] =
-    await Promise.all([
-      count('students'),
-      count('faculty'),
-      count('faculty_allocations'),
-      count('courses', { is_active: 1 }),
-      count('buckets', { is_active: 1 }),
-      count('student_assigned_buckets'),
-      group('cluster_id'),
-      group('student_type'),
-      group('placement_status'),
-      group('addon_status'),
-      count('students', { cluster_id: 'UNVERIFIED' }),
-      count('student_assigned_buckets', { $or: [{ lec_section: null }, { lec_section: 'NA' }, { lec_section: '' }] }),
-      count('registrations'),
-      count('registrations', { 'finalization.status': 'FINALIZED' }),
-    ])
+  const group = (field) => [{ $group: { _id: '$' + field, count: { $sum: 1 } } }]
+  const rows = (field, list) => list.map(({ _id, count }) => ({ [field]: _id, count }))
+  // Every student figure in one query and both registration figures in another: fewer connections, one trip.
+  const [[s], faculty, allocations, courses, buckets, assignedBuckets, missingSections, [r]] = await Promise.all([
+    db
+      .collection('students')
+      .aggregate([
+        {
+          $facet: {
+            total: [{ $count: 'n' }],
+            unverified: [{ $match: { cluster_id: 'UNVERIFIED' } }, { $count: 'n' }],
+            clusters: group('cluster_id'),
+            types: group('student_type'),
+            placement: group('placement_status'),
+            addon: group('addon_status'),
+          },
+        },
+      ])
+      .toArray(),
+    count('faculty'),
+    count('faculty_allocations'),
+    count('courses', { is_active: 1 }),
+    count('buckets', { is_active: 1 }),
+    count('student_assigned_buckets'),
+    count('student_assigned_buckets', { $or: [{ lec_section: null }, { lec_section: 'NA' }, { lec_section: '' }] }),
+    db
+      .collection('registrations')
+      .aggregate([{ $facet: { started: [{ $count: 'n' }], finalized: [{ $match: { 'finalization.status': 'FINALIZED' } }, { $count: 'n' }] } }])
+      .toArray(),
+  ])
+  const n = (list) => list[0]?.n ?? 0
+  const students = n(s.total)
+  const unverifiedClusters = n(s.unverified)
+  const clusters = rows('cluster_id', s.clusters)
+  const types = rows('student_type', s.types)
+  const placement = rows('placement_status', s.placement)
+  const addon = rows('addon_status', s.addon)
+  const started = n(r.started)
+  const finalized = n(r.finalized)
   const crt = {}
   for (const { student_type, count } of types) {
     const category = /^crt/i.test(student_type || '') ? 'CRT' : /^noncrt/i.test(student_type || '') ? 'NonCRT' : 'Other'

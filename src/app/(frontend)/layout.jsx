@@ -17,11 +17,12 @@ const cormorant = Cormorant_Garamond({
 
 const defaultTitle = "KLEF Academic Registration Portal"
 const title = makeSiteSettings.title ?? defaultTitle
+// Shown in link previews (WhatsApp, Telegram, search results).
 const description =
   makeSiteSettings.description ??
-  "Built with Next.js, Payload CMS, and Tailwind CSS"
+  "Planning portal for KL University Y23 CSE-2 students (Fourth Year, Semester 8, 2026-27 Even). Choose your electives and rank your preferred faculty before ERP registration."
 const favicon = "/favicon.png"
-const socialImage = makeSiteSettings.openGraph?.image
+const socialImage = makeSiteSettings.openGraph?.image ?? "/icon-512.png"
 const googleAnalyticsId = sanitizeHtmlAttribute(
   makeSiteSettings.analytics?.googleAnalyticsId,
 )
@@ -44,18 +45,19 @@ export const metadata = {
   },
   appleWebApp: { capable: true, title: "KLEF Portal", statusBarStyle: "default" },
   openGraph: {
+    type: "website",
+    siteName: "KL University",
+    url: "/",
     title,
     description,
-    images: socialImage ? [socialImage] : undefined,
+    images: [{ url: socialImage, width: 512, height: 512, alt: "KL University logo" }],
   },
-  twitter: socialImage
-    ? {
-        card: "summary_large_image",
-        title,
-        description,
-        images: [socialImage],
-      }
-    : undefined,
+  twitter: {
+    card: "summary",
+    title,
+    description,
+    images: [socialImage],
+  },
 }
 
 export const viewport = { themeColor: "#26364A" }

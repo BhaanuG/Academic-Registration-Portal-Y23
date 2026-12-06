@@ -1,7 +1,7 @@
 import { getDb, handler, HttpError } from '@/lib/db'
 import { getCatalogue, getRegistrationCatalogue, loadStudent, loadTables } from '@/lib/academic'
 import { chosenPasswordFields, hashPassword, issueFirstPassword, verifyPassword } from '@/lib/passwords'
-import { accountCollection, endSession, getAccount, knownDevice, rememberDevice, requireAccount, startSession } from '@/lib/portal-auth'
+import { accountCollection, endSession, getAccount, knownDevice, rememberDevice, requireAccount, signedSession, startSession } from '@/lib/portal-auth'
 import { limitPasswordCheck } from '@/lib/rate-limit'
 import { registrationView, toAdminRow, toProfile } from '@/lib/records'
 import { weakPassword } from '@/portal/utils/validation'
@@ -14,15 +14,14 @@ const publicUser = (a) => ({
   ...(a.role === 'admin' && { email: a.email }),
 })
 
-/** Everything the portal needs to open for this account. */
-async function openPortal(db, account) {
+const studentData = (db, studentId) =>
+  Promise.all([loadTables(db), loadStudent(db, studentId), db.collection('registrations').findOne({ _id: studentId })])
+
+/** Everything the portal needs to open for this account. `loaded` is studentData already fetched for it. */
+async function openPortal(db, account, loaded) {
   if (account.role === 'admin') return { user: publicUser(account) }
 
-  const [t, ctx, registration] = await Promise.all([
-    loadTables(db),
-    loadStudent(db, account._id),
-    db.collection('registrations').findOne({ _id: account._id }),
-  ])
+  const [t, ctx, registration] = await (loaded || studentData(db, account._id))
   return {
     user: publicUser(account),
     student: toProfile(ctx.student),
@@ -33,8 +32,14 @@ async function openPortal(db, account) {
 }
 
 export const GET = handler(async () => {
+  // A student's data starts loading from the signed cookie while the account is checked: one trip, not two.
+  const session = await signedSession()
+  const db = session ? await getDb() : null
+  const early = session?.role === 'student' ? studentData(db, session.username) : null
+  early?.catch(() => {}) // used only if the account check passes; a failure there is reported instead
   const account = await getAccount()
-  return account ? openPortal(await getDb(), account) : { user: null }
+  if (!account) return { user: null }
+  return openPortal(db || (await getDb()), account, account.role === 'student' && account._id === session?.username ? early : null)
 })
 
 export const POST = handler(async (request) => {

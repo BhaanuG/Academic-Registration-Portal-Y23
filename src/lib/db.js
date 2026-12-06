@@ -6,17 +6,22 @@ export async function getDb() {
   if (!process.env.MONGODB_URI) throw new Error('MONGODB_URI is not set')
   if (!globalThis.__klefMongo) {
     const client = new MongoClient(process.env.MONGODB_URI, {
-      maxPoolSize: 10,
+      maxPoolSize: 20,
       serverSelectionTimeoutMS: 8000,
     })
     globalThis.__klefMongo = client
       .connect()
       .then(async () => {
-        // The only secondary index: drops expired rate-limit counters.
-        await client
-          .db(process.env.MONGODB_DB || 'academic_registration')
-          .collection('rate_limits')
-          .createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 })
+        const db = client.db(process.env.MONGODB_DB || 'academic_registration')
+        // Created once per server start; indexes that already exist cost nothing.
+        await Promise.all([
+          // Drops expired rate-limit counters.
+          db.collection('rate_limits').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
+          // Lookups for one student's page, so they do not read the whole collection.
+          db.collection('student_assigned_buckets').createIndex({ student_id: 1 }),
+          db.collection('clusters').createIndex({ id: 1 }),
+          db.collection('faculty').createIndex({ id: 1 }),
+        ])
         return client
       })
       .catch((err) => {

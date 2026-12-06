@@ -9,9 +9,10 @@ import {
   getStudentFacultyDirectory,
   loadStudent,
   loadTables,
+  ONE_TRIP,
 } from '@/lib/academic'
 import { issueFirstPassword, passwordForNewNumber, readStudentPassword } from '@/lib/passwords'
-import { requireAccount } from '@/lib/portal-auth'
+import { requireAccount, signedSession } from '@/lib/portal-auth'
 import {
   cleanRegistration,
   defaultCategory,
@@ -41,6 +42,17 @@ async function adminResource(params) {
   return resource
 }
 
+/**
+ * An admin-only read, started from the signed cookie while the account check runs: one trip to the
+ * database, not two. The result is returned only once requireAccount('admin') has passed.
+ */
+async function adminRead(load) {
+  const early = (await signedSession())?.role === 'admin' ? load() : null
+  early?.catch(() => {}) // a failed check is reported instead
+  await requireAccount('admin')
+  return early || load()
+}
+
 /** A student asks for their own data; an admin names the student with ?studentId=. */
 async function targetStudent(request) {
   const account = await requireAccount()
@@ -59,6 +71,23 @@ async function studentContext(db, studentId) {
   return ctx
 }
 
+/**
+ * The student a page asks about, their data and (with `tables`) the reference tables, in one trip to the
+ * database: loading starts from the signed cookie while the account check runs, and nothing is returned
+ * unless that check passes. Without a signed cookie nothing is loaded early.
+ */
+async function studentPage(request, db, { tables = false } = {}) {
+  const session = await signedSession()
+  const guess = session && (session.role === 'student' ? session.username : new URL(request.url).searchParams.get('studentId'))
+  const [studentId, t, early] = await Promise.all([
+    targetStudent(request),
+    tables ? loadTables(db) : null,
+    guess ? loadStudent(db, guess).catch(() => null) : null,
+  ])
+  const ctx = guess === studentId && early ? early : await studentContext(db, studentId)
+  return { studentId, t, ctx }
+}
+
 /** Admin-screen rows for a resource. */
 async function listRows(db, resource) {
   if (resource === 'faculty') {
@@ -70,7 +99,7 @@ async function listRows(db, resource) {
       .map((a) => toAdminRow.faculty(a, names))
   }
   if (resource === 'students') {
-    const docs = await db.collection('students').find({}, { projection: SECRETS, sort: { _id: 1 } }).toArray()
+    const docs = await db.collection('students').find({}, { projection: SECRETS, sort: { _id: 1 }, ...ONE_TRIP }).toArray()
     return docs.map(toAdminRow.students)
   }
   if (resource === 'buckets') {
@@ -82,7 +111,7 @@ async function listRows(db, resource) {
     return docs.map((b) => toAdminRow.buckets(b, count[b.id] || 0))
   }
   if (resource === 'courses') {
-    const [docs, buckets] = await Promise.all([db.collection('courses').find().toArray(), db.collection('buckets').find().toArray()])
+    const [docs, buckets] = await Promise.all([db.collection('courses').find({}, ONE_TRIP).toArray(), db.collection('buckets').find().toArray()])
     const order = Object.fromEntries(buckets.map((b) => [b.id, b.sort_order]))
     return docs
       .sort((a, b) => (order[a.bucket_id] ?? 1e9) - (order[b.bucket_id] ?? 1e9) || byText(a.code, b.code))
@@ -165,16 +194,16 @@ export const GET = handler(async (request, { params }) => {
   const url = new URL(request.url)
 
   if (resource === 'registrations') {
-    await requireAccount('admin')
-    return { docs: await (await getDb()).collection('registrations').find().sort({ _id: 1 }).toArray() }
+    const db = await getDb()
+    return { docs: await adminRead(() => db.collection('registrations').find({}, ONE_TRIP).sort({ _id: 1 }).toArray()) }
   }
   if (resource === 'imports') {
-    await requireAccount('admin')
-    return { docs: await (await getDb()).collection('imports').find().sort({ at: -1 }).limit(50).toArray() }
+    const db = await getDb()
+    return { docs: await adminRead(() => db.collection('imports').find().sort({ at: -1 }).limit(50).toArray()) }
   }
   if (resource === 'dashboard-stats') {
-    await requireAccount('admin')
-    return { data: await getDashboardStats(await getDb()) }
+    const db = await getDb()
+    return { data: await adminRead(() => getDashboardStats(db)) }
   }
   if (resource === 'catalogue') {
     await requireAccount()
@@ -184,27 +213,26 @@ export const GET = handler(async (request, { params }) => {
     // Open admin pages ask for this list every minute, which is also how we know who is online.
     const account = await requireAccount('admin')
     const admins = (await getDb()).collection('admins')
-    await admins.updateOne({ _id: account._id }, { $set: { lastActiveAt: new Date() } })
-    return { docs: (await admins.find().sort({ _id: 1 }).toArray()).map(toAdminRow.admins) }
+    const now = new Date()
+    const [, docs] = await Promise.all([
+      admins.updateOne({ _id: account._id }, { $set: { lastActiveAt: now } }),
+      admins.find().sort({ _id: 1 }).toArray(),
+    ])
+    return { docs: docs.map((a) => toAdminRow.admins(a._id === account._id ? { ...a, lastActiveAt: now } : a)) }
   }
 
   // What one student sees. A student always gets their own; an admin names the student.
   if (resource === 'student-profile') {
-    const db = await getDb()
-    const { student } = await studentContext(db, await targetStudent(request))
-    return { data: toProfile(student) }
+    const { ctx } = await studentPage(request, await getDb())
+    return { data: toProfile(ctx.student) }
   }
   if (resource === 'student-subjects' || resource === 'student-eligible-buckets') {
-    const studentId = await targetStudent(request)
-    const db = await getDb()
-    const [t, ctx] = await Promise.all([loadTables(db), studentContext(db, studentId)])
+    const { t, ctx } = await studentPage(request, await getDb(), { tables: true })
     const data = resource === 'student-subjects' ? getStudentAcademicSubjects(t, ctx) : getApplicableBuckets(t, ctx)
     return { data, count: data.length }
   }
   if (resource === 'faculty' && url.searchParams.get('studentId')) {
-    const studentId = await targetStudent(request)
-    const db = await getDb()
-    const [t, ctx] = await Promise.all([loadTables(db), studentContext(db, studentId)])
+    const { t, ctx } = await studentPage(request, await getDb(), { tables: true })
     const data = getStudentFacultyDirectory(t, ctx)
     return { data, count: data.length }
   }
@@ -220,8 +248,9 @@ export const GET = handler(async (request, { params }) => {
     await db.collection('password_views').insertOne({ studentId, adminId: account._id, adminName: account.name, at: new Date() })
     return { password: await readStudentPassword(student) }
   }
-  await adminResource(params)
-  return { docs: await listRows(await getDb(), resource) }
+  if (!RESOURCES.includes(resource)) throw new HttpError(404, 'Unknown resource.')
+  const db = await getDb()
+  return { docs: await adminRead(() => listRows(db, resource)) }
 })
 
 const REVEAL = {
@@ -368,7 +397,7 @@ async function storedRows(db, resource) {
     const names = Object.fromEntries(t.courses.map((c) => [c.code, c.name]))
     return t.allocs.map((a) => ({ key: identity.faculty(a), ref: a.allocation_id, doc: a, row: toAdminRow.faculty(a, names) }))
   }
-  const docs = await db.collection(resource).find({}, { projection: SECRETS }).toArray()
+  const docs = await db.collection(resource).find({}, { projection: SECRETS, ...ONE_TRIP }).toArray()
   return docs.map((doc) => ({ key: identity[resource](doc), ref: doc._id, doc, row: toAdminRow[resource](doc) }))
 }
 
