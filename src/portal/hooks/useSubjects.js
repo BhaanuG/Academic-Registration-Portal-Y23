@@ -1,39 +1,24 @@
 import { useEffect, useState } from "react";
-import { readLocalRecord, writeLocalRecord } from "../services/api";
-import { getSelectionStorageKey } from "../services/subjectService";
 
 export function useSubjects(studentId) {
-  const storageKey = getSelectionStorageKey(studentId);
-  const [selections, setSelections] = useState(() =>
-    readLocalRecord(storageKey, {}),
-  );
+  const [selections, setSelections] = useState({});
 
-  // Synchronize remote database subject selections on student mount
+  // Load saved subject selections directly from server database
   useEffect(() => {
     if (!studentId) return;
     fetch(`/portal-api/student-selections?studentId=${studentId}`)
       .then((r) => r.json())
       .then((res) => {
         if (res.ok && res.data && Object.keys(res.data).length > 0) {
-          setSelections((prev) => ({
-            ...prev,
-            ...res.data,
-          }));
-          writeLocalRecord(storageKey, {
-            ...readLocalRecord(storageKey, {}),
-            ...res.data,
-          });
+          setSelections(res.data);
         }
       })
       .catch((err) => console.error("Error loading remote selections:", err));
-  }, [studentId, storageKey]);
+  }, [studentId]);
 
-  // Auto-save selections to both localStorage and database
+  // Persist each selected course directly to server database
   useEffect(() => {
     if (!studentId) return;
-    writeLocalRecord(storageKey, selections);
-
-    // Persist each selected course to persistent database
     Object.entries(selections).forEach(([bucketId, courseCode]) => {
       if (!courseCode || courseCode === 'NONE') return;
       fetch('/portal-api/student-selections', {
@@ -42,7 +27,7 @@ export function useSubjects(studentId) {
         body: JSON.stringify({ studentId, bucketId, courseCode }),
       }).catch((err) => console.error('Error auto-saving subject selection to DB:', err));
     });
-  }, [selections, storageKey, studentId]);
+  }, [selections, studentId]);
 
   return { selections, setSelections };
 }
