@@ -48,7 +48,7 @@ export function portalPath(studentId, studentName, page, params = {}) {
   if (page === "subjects" && params.bucketId && params.bucketShort) {
     const bNum = params.bucketId;
     const bCode = slugify(params.bucketShort);
-    return `/KLEF/8-2/${encId}/${encName}/Subject-Selection/${bNum}/${bCode}.php`;
+    return `/8-2/${encId}/${encName}/Student/Subject-Selection/${bNum}/${bCode}.php`;
   }
 
   if (page === "preferences" && params.bucketId && params.bucketShort) {
@@ -56,9 +56,9 @@ export function portalPath(studentId, studentName, page, params = {}) {
     const bCode = slugify(params.bucketShort);
     const cName = slugify(params.courseName || "Course");
     const cCode = slugify(params.courseCode || "NONE");
-    return `/KLEF/8-2/${encId}/${encName}/Faculty-Preferences/${bNum}/${bCode}/${cName}/${cCode}.php`;
+    return `/8-2/${encId}/${encName}/Student/Faculty-Preferences/${bNum}/${bCode}/${cName}/${cCode}.php`;
   }
 
   const segment = pageSegments[page] || (page.endsWith(".php") ? page : `${page}.php`);
-  return `/KLEF/8-2/${encId}/${encName}/${segment}`;
+  return `/8-2/${encId}/${encName}/Student/${segment}`;
 }
