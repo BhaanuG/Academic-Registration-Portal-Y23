@@ -607,7 +607,7 @@ export default function FacultyPage({
                       </button>
                       <button
                         type="button"
-                        className="admin-action-btn delete-btn"
+                        className="admin-action-icon-btn danger"
                         onClick={() => onDelete(record)}
                         title="Delete allocation"
                       >
