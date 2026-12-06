@@ -501,7 +501,8 @@
   flex-wrap: wrap;
 }
 
-.pagination-size-select {
+.pagination-size-select,
+.page-size-picker {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
@@ -509,7 +510,8 @@
   white-space: nowrap;
 }
 
-.pagination-size-select select {
+.pagination-size-select select,
+.page-select {
   width: auto !important;
   min-width: 64px !important;
   height: 32px !important;
