@@ -81,7 +81,6 @@ function PortalRoute() {
       sessionStorage.setItem(`guidelines_session_agreed_${studentId}`, 'true');
     } catch {}
     setShowGuidelines(false);
-    setPage("overview");
   };
 
   // Synchronize preferences from local storage and remote database
