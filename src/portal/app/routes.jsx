@@ -43,6 +43,13 @@ function PortalRoute() {
   }
 
   const page = segmentPages[pageName] || "overview";
+  useEffect(() => {
+    if (studentId && page) {
+      try {
+        localStorage.setItem(`klef-last-page-${studentId}`, page);
+      } catch {}
+    }
+  }, [studentId, page]);
   const { studentId: authenticatedStudent, signOut } = useAuth();
   const { selections, setSelections } = useSubjects(studentId);
   const [preferences, setPreferences] = useState(() => loadPreferences(studentId));
