@@ -1,6 +1,8 @@
 import { Pool } from 'pg';
 
 let pool = null;
+const privateDetailsCache = new Map();
+const CACHE_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
 export function getSupabasePool() {
   const connectionString = process.env.DATABASE_URL;
@@ -14,7 +16,7 @@ export function getSupabasePool() {
       ssl: { rejectUnauthorized: false },
       max: 5,
       idleTimeoutMillis: 30000,
-      connectionTimeoutMillis: 5000,
+      connectionTimeoutMillis: 1500,
     });
   }
 
@@ -25,6 +27,11 @@ export function getSupabasePool() {
  * Fetch verified student confidential identity details from Supabase PostgreSQL
  */
 export async function getStudentPrivateDetails(studentId) {
+  const cached = privateDetailsCache.get(studentId);
+  if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
+    return cached.data;
+  }
+
   const p = getSupabasePool();
   if (!p) return null;
 
@@ -34,6 +41,7 @@ export async function getStudentPrivateDetails(studentId) {
       [studentId]
     );
     if (res.rows && res.rows.length > 0) {
+      privateDetailsCache.set(studentId, { data: res.rows[0], ts: Date.now() });
       return res.rows[0];
     }
   } catch (err) {
