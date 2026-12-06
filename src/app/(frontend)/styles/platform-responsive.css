@@ -319,3 +319,26 @@ img, svg, canvas, video {
     min-height: 42px;
   }
 }
+
+/* --------------------------------------------------------------------------
+   STUDENT PORTAL PHASE 2 UX: MOBILE OVERFLOW & TOUCH TARGET REFINEMENTS
+   -------------------------------------------------------------------------- */
+.content {
+  overflow-x: hidden;
+}
+
+@media (max-width: 768px) {
+  .content button,
+  .content select,
+  .content input[type="text"],
+  .content input[type="password"],
+  .content input[type="date"] {
+    min-height: 40px;
+  }
+
+  .directory-table-wrap,
+  .summary-table-wrap {
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+}

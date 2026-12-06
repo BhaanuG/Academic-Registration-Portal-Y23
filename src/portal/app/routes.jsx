@@ -265,7 +265,26 @@ export function PortalRoutes() {
       {/* Administrator Portal Endpoints */}
       <Route path="/KLEF/8-2/Admin/G-Bhaanu-Sai/:pageName?" element={<Admin />} />
 
-      {/* Deep Structured Routes for Subject Selection and Faculty Preferences */}
+      {/* Primary Student Portal Routes (/8-2/{id}/{name}/Student/...) */}
+      <Route
+        path="/8-2/:studentId/:studentName/Student/Subject-Selection/:bucketNum/:bucketCode.php"
+        element={<PortalRoute />}
+      />
+      <Route
+        path="/8-2/:studentId/:studentName/Student/Subject-Selection/:bucketNum/:bucketCode"
+        element={<PortalRoute />}
+      />
+      <Route
+        path="/8-2/:studentId/:studentName/Student/Faculty-Preferences/:bucketNum/:bucketCode/:courseName/:courseCode.php"
+        element={<PortalRoute />}
+      />
+      <Route
+        path="/8-2/:studentId/:studentName/Student/Faculty-Preferences/:bucketNum/:bucketCode/:courseName/:courseCode"
+        element={<PortalRoute />}
+      />
+      <Route path="/8-2/:studentId/:studentName/Student/:pageName" element={<PortalRoute />} />
+
+      {/* Deep Structured Routes for Subject Selection and Faculty Preferences (Legacy /KLEF/8-2) */}
       <Route
         path="/KLEF/8-2/:studentId/:studentName/Subject-Selection/:bucketNum/:bucketCode.php"
         element={<PortalRoute />}
