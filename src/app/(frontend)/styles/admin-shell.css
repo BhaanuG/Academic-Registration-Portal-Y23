@@ -687,10 +687,13 @@
 }
 
 
-/* Global Admin Primary Buttons — Orange Theme */
+/* Global Admin Primary Buttons — Orange Theme (includes OverlayPortal modals) */
 .page-shell-admin .primary-btn,
 .page-shell-admin .admin-primary-btn,
-.page-shell-admin .reset-submit-btn {
+.page-shell-admin .reset-submit-btn,
+.admin-modal .primary-btn,
+.admin-modal button[type="submit"],
+.student-detail-drawer .primary-btn {
   background: #d97706 !important;
   border-color: #b45309 !important;
   color: #ffffff !important;
@@ -698,7 +701,10 @@
 
 .page-shell-admin .primary-btn:hover:not(:disabled),
 .page-shell-admin .admin-primary-btn:hover:not(:disabled),
-.page-shell-admin .reset-submit-btn:hover:not(:disabled) {
+.page-shell-admin .reset-submit-btn:hover:not(:disabled),
+.admin-modal .primary-btn:hover:not(:disabled),
+.admin-modal button[type="submit"]:hover:not(:disabled),
+.student-detail-drawer .primary-btn:hover:not(:disabled) {
   background: #b45309 !important;
   border-color: #92400e !important;
 }
