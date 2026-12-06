@@ -103,3 +103,17 @@ export function normalizeForm(source, section) {
   }
   return value;
 }
+
+export function setValueByPath(target, path, val) {
+  if (!target || !path) return;
+  const parts = path.split(".");
+  let cur = target;
+  for (let i = 0; i < parts.length - 1; i++) {
+    const p = parts[i];
+    if (!cur[p] || typeof cur[p] !== "object") {
+      cur[p] = {};
+    }
+    cur = cur[p];
+  }
+  cur[parts[parts.length - 1]] = val;
+}
