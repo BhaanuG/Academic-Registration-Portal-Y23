@@ -42,6 +42,26 @@ function readToken(token) {
   return Date.now() - session.iat < MAX_AGE * 1000 ? session : null
 }
 
+// A browser the account signed in on before. Bound to that account and signed, so it cannot be made up
+// or reused for someone else: only a correct password earns one.
+const DEVICE = 'klef_portal_device'
+const DEVICE_AGE = 60 * 60 * 24 * 180
+
+/** This browser's device id for `username`, or null. */
+export async function knownDevice(username) {
+  const [owner, id, sig] = String((await cookies()).get(DEVICE)?.value || '').split('.')
+  if (owner !== username || !/^[A-Za-z0-9_-]{22}$/.test(id || '')) return null
+  const expected = Buffer.from(sign(`device|${owner}|${id}`))
+  const actual = Buffer.from(sig || '')
+  return actual.length === expected.length && crypto.timingSafeEqual(actual, expected) ? id : null
+}
+
+/** After a correct password: remember this browser for the account. */
+export async function rememberDevice(username) {
+  const id = (await knownDevice(username)) || crypto.randomBytes(16).toString('base64url')
+  ;(await cookies()).set(DEVICE, `${username}.${id}.${sign(`device|${username}|${id}`)}`, cookieOptions(DEVICE_AGE))
+}
+
 export const accountCollection = (role) => (role === 'admin' ? 'admins' : 'students')
 
 /** The signed-in account document plus its role, or null. */

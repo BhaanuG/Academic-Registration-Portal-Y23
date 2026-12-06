@@ -179,11 +179,11 @@ A record holds only the fields to change, except faculty, which is always whole.
 | What | Limit |
 | --- | --- |
 | Requests per account | 300 a minute (`429`) |
-| Sign-in and password checks per network | 1,000 a minute. Over the limit, only wrong passwords are refused. |
+| Sign-in and password checks per network | 1,000 a minute. Over the limit, only wrong passwords are refused. Over 6,000 a minute, every attempt is refused. |
 | Failed sign-ins per network | 300 an hour. Over the limit, only wrong passwords are refused. |
-| Failed sign-ins per ID and network | 10 in 5 minutes; 50 in 24 hours. These refuse every attempt. |
+| Failed sign-ins per ID and network | 10 in 5 minutes; 50 in 24 hours. These refuse every attempt. On a browser where that ID signed in before, the count is kept for that browser instead, so others on the same network cannot lock the owner out. |
 | Import rows per request | 5,000 |
 
-A correct password clears the 5-minute and daily failure counts for that ID and network, and gives back one failure to the network total. See [Logic, section 1](LOGIC.md#limits).
+A "network" is one IPv4 address or one IPv6 /64. A forwarded address that is not a valid IP counts as one shared network. A correct password clears the 5-minute and daily failure counts for that ID and network (or browser), and gives back one failure to the network total. See [Logic, section 1](LOGIC.md#limits).
 
 A write (`POST`, `PUT`, `PATCH`, `DELETE`) whose `Origin` header names another website is refused with `403` (*Requests from other websites are not allowed.*).

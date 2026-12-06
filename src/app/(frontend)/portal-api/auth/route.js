@@ -1,7 +1,7 @@
 import { getDb, handler, HttpError } from '@/lib/db'
 import { getCatalogue, getRegistrationCatalogue, loadStudent, loadTables } from '@/lib/academic'
 import { chosenPasswordFields, hashPassword, issueFirstPassword, verifyPassword } from '@/lib/passwords'
-import { accountCollection, endSession, getAccount, requireAccount, startSession } from '@/lib/portal-auth'
+import { accountCollection, endSession, getAccount, knownDevice, rememberDevice, requireAccount, startSession } from '@/lib/portal-auth'
 import { limitPasswordCheck } from '@/lib/rate-limit'
 import { registrationView, toAdminRow, toProfile } from '@/lib/records'
 import { weakPassword } from '@/portal/utils/validation'
@@ -47,7 +47,7 @@ export const POST = handler(async (request) => {
 
   const db = await getDb()
   const [clearAttempts, admin, student] = await Promise.all([
-    limitPasswordCheck(db, request, username),
+    limitPasswordCheck(db, request, username, await knownDevice(username)),
     db.collection('admins').findOne({ _id: username }),
     db.collection('students').findOne({ _id: username }),
   ])
@@ -59,7 +59,7 @@ export const POST = handler(async (request) => {
   }
 
   clearAttempts()
-  await startSession(role, username, account.passwordHash)
+  await Promise.all([startSession(role, username, account.passwordHash), rememberDevice(username)])
   return openPortal(db, { ...account, role })
 })
 

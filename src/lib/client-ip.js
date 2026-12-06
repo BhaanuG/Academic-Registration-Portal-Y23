@@ -11,15 +11,39 @@ for (const range of '2400:cb00::/32 2606:4700::/32 2803:f800::/32 2405:b500::/32
   cloudflare.addSubnet(address, Number(prefix), 'ipv6')
 }
 
+/** A real IP address with IPv4-mapped IPv6 unwrapped, or null for anything else. */
+function parse(value) {
+  const ip = String(value || '').trim()
+  const mapped = ip.toLowerCase().startsWith('::ffff:') ? ip.slice(7) : ip
+  if (net.isIPv4(mapped)) return mapped
+  return net.isIPv6(ip) ? ip : null
+}
+
 /**
- * The visitor's address. Behind Cloudflare every request arrives from its edge, so the real visitor is
- * in cf-connecting-ip. That header is trusted only when the connection really came from Cloudflare:
- * anyone calling the site directly could forge it.
+ * One rate-limit bucket per visitor. An IPv6 user usually holds a whole /64, so all of it counts as one
+ * address; without this, one home connection would get billions of fresh sign-in budgets.
+ */
+function bucket(ip) {
+  if (!net.isIPv6(ip)) return ip
+  const [head, tail = ''] = ip.toLowerCase().split('::')
+  const left = head ? head.split(':') : []
+  const right = tail ? tail.split(':') : []
+  const groups = [...left, ...Array(8 - left.length - right.length).fill('0'), ...right]
+  return `${groups.slice(0, 4).map((g) => g.replace(/^0+(?=.)/, '')).join(':')}::/64`
+}
+
+/**
+ * The visitor's address, as a rate-limit key. Behind Cloudflare every request arrives from its edge, so
+ * the real visitor is in cf-connecting-ip. That header is trusted only when the connection really came
+ * from Cloudflare: anyone calling the site directly could forge it. Anything that is not an IP address
+ * shares one 'unknown' bucket, so made-up values cannot each get a fresh budget.
  */
 export function clientIp(request) {
-  const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local'
-  const real = request.headers.get('cf-connecting-ip')?.trim()
-  const from = ip.toLowerCase().startsWith('::ffff:') ? ip.slice(7) : ip // IPv4-mapped IPv6
-  const edge = net.isIP(from) && cloudflare.check(from, net.isIP(from) === 6 ? 'ipv6' : 'ipv4')
-  return edge && net.isIP(real) ? real : ip
+  const hop = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim()
+  if (!hop) return 'local'
+  const from = parse(hop)
+  if (!from) return 'unknown'
+  const edge = cloudflare.check(from, net.isIPv6(from) ? 'ipv6' : 'ipv4')
+  const real = edge && parse(request.headers.get('cf-connecting-ip'))
+  return bucket(real || from)
 }

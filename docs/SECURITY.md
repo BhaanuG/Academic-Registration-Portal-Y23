@@ -20,7 +20,7 @@ Only the current `main` branch, the version that is live, is supported.
 | Sessions | An `httpOnly`, `SameSite=Lax`, `Secure` (in production) cookie named `klef_portal_session`. Its contents are signed with HMAC-SHA-256 and checked in constant time. It lasts 8 hours. |
 | Tied to the password | The cookie holds a signature of the password hash. Changing or resetting the password ends every other session, on the next request. |
 | New passwords | At least 8 characters with a capital letter, small letter, number and symbol |
-| Guessing | Limited per ID and network, and per network ([numbers](API.md#limits)). Over a network limit, only wrong passwords are refused, so a busy campus network does not lock out students who type the right password. |
+| Guessing | Limited per ID and network, and per network ([numbers](API.md#limits)). Over a network limit, only wrong passwords are refused, so a busy campus network does not lock out students who type the right password. A signed `klef_portal_device` cookie, issued after a correct password and bound to that ID, gives the owner's own browser a separate count, so someone on the same network cannot lock them out. |
 | Roles | Student or administrator, checked on the server for every request. A student can never read another student's data. |
 
 ### Passwords administrators can read
@@ -59,6 +59,7 @@ These are things the code does by design or does not yet do. Each one is also li
 - **Reveals are not logged.** The Aadhaar, APAAR and contact-number reveals are not written to `password_views`. Only chosen-password lookups are.
 - **Losing `SESSION_SECRET` loses the chosen passwords for administrators.** Sign-in keeps working, but the encrypted copies can no longer be opened.
 - **Sign-in limits use the visitor's real address.** For requests that come through Cloudflare, the address is read from `cf-connecting-ip`. From any other address that header is ignored, so calling the `vercel.app` address directly cannot forge it.
+- **Browser headers.** Every response sends `frame-ancestors 'none'` and `X-Frame-Options: DENY` (no framing, so no clickjacking), `nosniff` and a strict referrer policy. `X-Powered-By` is off.
 - **There is no CSRF token.** Cookies are `SameSite=Lax`, which blocks cross-site form posts. Every write whose `Origin` header names another host is refused with `403`. A request that sends no `Origin` header is not checked against this, so the cookie rules are what protect it then.
 
 ## For administrators

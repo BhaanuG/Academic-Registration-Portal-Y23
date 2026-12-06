@@ -391,6 +391,8 @@ export const PATCH = handler(async (request, { params }) => {
   const account = await requireAccount('admin')
   const body = (await request.json().catch(() => null)) || {}
   const { log, dryRun } = body
+  // A dry run only reads: it never deletes, so "replace the whole list" always needs the import details.
+  if (dryRun && body.keep) throw new HttpError(400, 'A dry run cannot delete records.')
   if (!dryRun && !(isText(log?.id, 64) && isText(log.file, 200) && Number.isSafeInteger(log.total))) {
     throw new HttpError(400, 'The import details are missing.')
   }

@@ -729,6 +729,10 @@ test('bulk import: dry run reports every error and changes nothing', async () =>
 
   assert.equal((await admin('PATCH', 'courses', { dryRun: true, records: [] })).status, 400)
   assert.equal((await admin('PATCH', 'courses', { dryRun: true })).status, 400)
+  // A dry run never deletes, whatever else the request carries.
+  const before = await db.collection('courses').countDocuments()
+  assert.equal((await admin('PATCH', 'courses', { dryRun: true, keep: ['TST0001'], expected: before - 1 })).status, 400)
+  assert.equal(await db.collection('courses').countDocuments(), before)
   assert.equal((await admin('PATCH', 'courses', { dryRun: true, records: Array.from({ length: 5001 }, (_, i) => ({ row: i, record: {} })) })).status, 400)
   assert.equal((await admin('PATCH', 'admins', { dryRun: true, records: [{ row: 2, record: {} }] })).status, 404)
   assert.equal((await admin('PATCH', 'courses', { records: [{ row: 2, record: exportedCourses[0] }] })).status, 400) // a save without import details
@@ -803,7 +807,21 @@ test('rate limits: per-account requests and sign-in attempts', async () => {
   assert.equal(blocked.status, 429)
   assert.match(blocked.message, /5 minutes/)
   // The student themselves, elsewhere, is not locked out.
-  assert.equal((await signIn(sid(16), mobileOf(16))).bootstrap.user.username, sid(16))
+  const owner = await signIn(sid(16), mobileOf(16))
+  assert.equal(owner.bootstrap.user.username, sid(16))
+  // Nor on the same network, from a browser they signed in on before: it has its own count.
+  const sameNetwork = client({ ip })
+  for (const [name, value] of owner.jar) if (name === 'klef_portal_device') sameNetwork.jar.set(name, value)
+  assert.equal((await sameNetwork('POST', 'auth', { username: sid(16), password: mobileOf(16) })).status, 200)
+  // That browser proof is bound to the account: it does not lift the limit for anyone else.
+  const borrowed = client({ ip })
+  borrowed.jar.set('klef_portal_device', owner.jar.get('klef_portal_device'))
+  for (let i = 0; i < 11; i++) await borrowed('POST', 'auth', { username: sid(21), password: `wrong-guess-${i}` })
+  assert.equal((await borrowed('POST', 'auth', { username: sid(21), password: mobileOf(21) })).status, 429)
+  // A forged one is ignored.
+  const forged = client({ ip })
+  forged.jar.set('klef_portal_device', `${sid(16)}.${'A'.repeat(22)}.bad`)
+  assert.equal((await forged('POST', 'auth', { username: sid(16), password: mobileOf(16) })).status, 429)
   // The same address can still try other accounts.
   assert.equal((await attacker('POST', 'auth', { username: sid(17), password: mobileOf(17) })).status, 200)
   assert.equal(await db.collection('rate_limits').countDocuments({ _id: { $regex: `^fail\\|${ip.replaceAll('.', '\\.')}\\|${sid(17)}\\|` } }), 0) // a correct password clears its counters
@@ -823,6 +841,12 @@ test('rate limits: per-account requests and sign-in attempts', async () => {
   const busyNetwork = await client({ ip: crowded })('POST', 'auth', { username: sid(19), password: 'wrong-guess' })
   assert.equal(busyNetwork.status, 429)
   assert.match(busyNetwork.message, /busy on this network/)
+  // Far beyond the busy limit, one address is refused outright, even with the right password.
+  const flood = '10.99.0.4'
+  await counter(`login|${flood}`, 60_000, 6000)
+  const flooded = await client({ ip: flood })('POST', 'auth', { username: sid(19), password: mobileOf(19) })
+  assert.equal(flooded.status, 429)
+  assert.match(flooded.message, /busy on this network/)
   // Password changes are limited the same way.
   const changer = await studentClient(20)
   await counter(`fail|${changer.ip}|${sid(20)}`, 5 * 60_000, 10)

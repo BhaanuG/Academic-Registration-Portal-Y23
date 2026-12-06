@@ -22,13 +22,15 @@ Counted in the `rate_limits` collection, because the servers share no memory. Co
 ```mermaid
 flowchart TD
   A[Sign-in attempt] --> B[Count it for the network:<br/>1,000 a minute and 300 failures an hour]
-  B --> C{10 in 5 minutes, or 50 today,<br/>for this ID + network?}
+  B --> Z{Over 6,000 this minute?}
+  Z -- yes --> X
+  Z -- no --> C{10 in 5 minutes, or 50 today,<br/>for this ID + network,<br/>or this ID + its own browser?}
   C -- yes --> X[429, whatever the password]
   C -- no --> F{Password correct?}
   F -- no --> Y{Network over a limit?}
   Y -- yes --> X
   Y -- no --> G[401, the failure stays counted]
-  F -- yes --> H[Sign in, then take this attempt back<br/>and clear this ID's 5-minute and daily counts]
+  F -- yes --> H[Sign in, remember this browser for this ID,<br/>take this attempt back<br/>and clear this ID's 5-minute and daily counts]
 ```
 
 Two kinds of limit apply:
