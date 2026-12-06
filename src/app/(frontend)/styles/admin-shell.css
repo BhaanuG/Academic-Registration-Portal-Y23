@@ -723,7 +723,8 @@
 
 /* Admin Modal Popup Headers — Orange Theme */
 .admin-modal header,
-.admin-modal-header {
+.admin-modal-header,
+.clean-popup-header {
   background: linear-gradient(135deg, #d97706 0%, #b45309 100%) !important;
   background-color: #d97706 !important;
 }
