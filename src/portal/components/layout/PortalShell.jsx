@@ -91,6 +91,11 @@ export default function PortalShell({ page, setPage, onLogout, studentId, childr
 
   const currentNav = navItems.find((item) => item.key === page) || navItems[0];
 
+  // Scroll smoothly to top when switching student portal pages
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }, [page]);
+
   return (
     <div className={`app-shell page-shell-${page}`}>
       {/* Top Application Header */}
