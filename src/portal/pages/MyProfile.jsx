@@ -422,10 +422,6 @@ export default function Profile({ studentId }) {
               </div>
             </div>
 
-            <p className="security-desc">
-              Changing your password is optional. Your first password is your registered mobile number. Portal administrators can see the password you set here so they can help you sign in, so do not use one from your email, ERP or any other account.
-            </p>
-
             <form className="security-form" onSubmit={handlePasswordSubmit}>
               <div className="field-block">
                 <span className="field-label">Current Password</span>

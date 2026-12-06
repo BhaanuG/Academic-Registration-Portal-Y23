@@ -35,10 +35,14 @@ export const metadata = {
       ? { follow: false, index: false }
       : undefined,
   icons: {
-    icon: "/favicon.png",
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/favicon.png", type: "image/png", sizes: "192x192" },
+    ],
     shortcut: "/favicon.ico",
-    apple: "/favicon.png",
+    apple: { url: "/apple-touch-icon.png", sizes: "180x180" },
   },
+  appleWebApp: { capable: true, title: "KLEF Portal", statusBarStyle: "default" },
   openGraph: {
     title,
     description,
@@ -53,6 +57,8 @@ export const metadata = {
       }
     : undefined,
 }
+
+export const viewport = { themeColor: "#26364A" }
 
 export default function RootLayout({ children }) {
   const { customScripts, accessibility } = makeSiteSettings
