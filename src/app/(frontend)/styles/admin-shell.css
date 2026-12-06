@@ -558,7 +558,7 @@
 }
 
 .admin-form-grid input:not([type="checkbox"]),
-.admin-form-grid select,
+.admin-form-grid .portal-select-button,
 .admin-form-grid textarea {
   width: 100%;
   height: 42px;
@@ -579,7 +579,7 @@
 }
 
 .admin-form-grid input:focus,
-.admin-form-grid select:focus,
+.admin-form-grid .portal-select-button:focus,
 .admin-form-grid textarea:focus {
   outline: none;
   border-color: #2563eb;
@@ -632,149 +632,99 @@
   border-top: 1px solid var(--border-default);
 }
 
+.admin-modal footer .secondary-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 18px;
+  background: #ffffff;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.admin-modal footer .secondary-btn:hover {
+  background: #f8fafc;
+  border-color: #94a3b8;
+  color: #1e293b;
+}
+
+.admin-modal footer .primary-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 8px !important;
+  padding: 8px 20px !important;
+  background: #d97706 !important;
+  color: #ffffff !important;
+  border: 1px solid #b45309 !important;
+  border-radius: 8px !important;
+  font-size: 13.5px !important;
+  font-weight: 600 !important;
+  cursor: pointer !important;
+  box-shadow: 0 1px 3px rgba(180, 83, 9, 0.25) !important;
+  transition: all 0.15s ease !important;
+}
+
+.admin-modal footer .primary-btn:hover {
+  background: #b45309 !important;
+  border-color: #92400e !important;
+  box-shadow: 0 2px 6px rgba(180, 83, 9, 0.35) !important;
+}
+
+.admin-modal footer .primary-btn svg {
+  color: #ffffff !important;
+}
+
 @media (max-width: 640px) {
   .admin-form-grid {
     grid-template-columns: 1fr;
   }
 }
 
-/* ==========================================================================
-   ADMIN PAGES UNIFICATION: COLORS & TYPOGRAPHY FROM STUDENT & LOGIN PAGES
-   Aligns Admin workspace with #fdf8ee wash, DM Sans body, Newsreader headings,
-   warm amber borders #ebdcc5, and institutional navy topbars #24344d.
-   ========================================================================== */
-.page-shell-admin {
-  background: var(--wash, #fdf8ee) !important;
-  color: var(--ink, #1c1917) !important;
-  font-family: "DM Sans", sans-serif !important;
+
+/* Global Admin Primary Buttons — Orange Theme (includes OverlayPortal modals) */
+.page-shell-admin .primary-btn,
+.page-shell-admin .admin-primary-btn,
+.page-shell-admin .reset-submit-btn,
+.admin-modal .primary-btn,
+.admin-modal button[type="submit"],
+.admin-modal-overlay .primary-btn,
+.admin-modal-overlay button[type="submit"],
+.admin-modal-overlay .bg-blue-600,
+.student-detail-drawer .primary-btn,
+.student-detail-drawer .bg-blue-600,
+.student-detail-drawer-scrim .bg-blue-600 {
+  background: #d97706 !important;
+  background-color: #d97706 !important;
+  border-color: #b45309 !important;
+  color: #ffffff !important;
 }
 
-.page-shell-admin .content.admin-content-workspace {
-  background: transparent !important;
-  font-family: "DM Sans", sans-serif !important;
-  color: var(--ink, #1c1917) !important;
+.page-shell-admin .primary-btn:hover:not(:disabled),
+.page-shell-admin .admin-primary-btn:hover:not(:disabled),
+.page-shell-admin .reset-submit-btn:hover:not(:disabled),
+.admin-modal .primary-btn:hover:not(:disabled),
+.admin-modal button[type="submit"]:hover:not(:disabled),
+.admin-modal-overlay .primary-btn:hover:not(:disabled),
+.admin-modal-overlay button[type="submit"]:hover:not(:disabled),
+.admin-modal-overlay .bg-blue-600:hover:not(:disabled),
+.student-detail-drawer .primary-btn:hover:not(:disabled),
+.student-detail-drawer .bg-blue-600:hover:not(:disabled),
+.student-detail-drawer-scrim .bg-blue-600:hover:not(:disabled) {
+  background: #b45309 !important;
+  background-color: #b45309 !important;
+  border-color: #92400e !important;
 }
 
-/* Headings in Admin: styled like student portal & login pages */
-.page-shell-admin h1,
-.page-shell-admin .admin-page-title,
-.page-shell-admin .section-title h2,
-.page-shell-admin .admin-records-header h1 {
-  font-family: "Newsreader", serif !important;
-  font-weight: 600 !important;
-  letter-spacing: -0.025em !important;
-  color: #1c1917 !important;
+/* Admin Modal Popup Headers — Orange Theme */
+.admin-modal header,
+.admin-modal-header,
+.clean-popup-header {
+  background: linear-gradient(135deg, #d97706 0%, #b45309 100%) !important;
+  background-color: #d97706 !important;
 }
-
-.page-shell-admin .admin-page-desc {
-  font-family: "DM Sans", sans-serif !important;
-  font-size: 14px !important;
-  color: #64748b !important;
-  line-height: 1.6 !important;
-}
-
-/* Admin kicker / eyebrow */
-.page-shell-admin .kicker,
-.page-shell-admin .eyebrow {
-  font-family: "DM Sans", sans-serif !important;
-  font-size: 12px !important;
-  font-weight: 700 !important;
-  letter-spacing: 0.12em !important;
-  text-transform: uppercase !important;
-  color: var(--green, #15803d) !important;
-}
-
-/* Admin Card surfaces, Table wrappers & Panes */
-.page-shell-admin .admin-stat-card,
-.page-shell-admin .admin-table-wrap,
-.page-shell-admin .admin-records-container,
-.page-shell-admin .admin-filter-bar,
-.page-shell-admin .admin-reset-single-pane,
-.page-shell-admin .admin-clean-box,
-.page-shell-admin .admin-account-card {
-  background: #ffffff !important;
-  border-color: #ebdcc5 !important;
-}
-
-/* Filter bar & Inputs matching Student/Login style */
-.page-shell-admin .admin-filter-bar {
-  background: #ffffff !important;
-  border: 1px solid #ebdcc5 !important;
-  border-radius: 12px !important;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04) !important;
-}
-
-.page-shell-admin .admin-search-box {
-  background: #fdfbf7 !important;
-  border: 1px solid #ebdcc5 !important;
-  border-radius: 8px !important;
-}
-
-.page-shell-admin .admin-search-box:focus-within {
-  border-color: #d97706 !important;
-  background: #ffffff !important;
-  box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.12) !important;
-}
-
-.page-shell-admin .admin-filter-select {
-  background: #fdfbf7 !important;
-  border: 1px solid #ebdcc5 !important;
-  color: #1c1917 !important;
-  border-radius: 8px !important;
-  font-family: "DM Sans", sans-serif !important;
-  font-size: 13.5px !important;
-}
-
-.page-shell-admin .admin-filter-select:focus {
-  border-color: #d97706 !important;
-  outline: none !important;
-  box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.12) !important;
-}
-
-/* Table styling with Newsreader/DM Sans harmony */
-.page-shell-admin .admin-table-wrap table {
-  font-family: "DM Sans", sans-serif !important;
-}
-
-.page-shell-admin .admin-table-wrap th {
-  background: #fdfbf7 !important;
-  color: #78716c !important;
-  font-size: 11.5px !important;
-  font-weight: 700 !important;
-  letter-spacing: 0.06em !important;
-  text-transform: uppercase !important;
-  border-bottom: 1px solid #ebdcc5 !important;
-}
-
-.page-shell-admin .admin-table-wrap td {
-  border-bottom: 1px solid #f5ede1 !important;
-  color: #1c1917 !important;
-  font-size: 13.5px !important;
-}
-
-.page-shell-admin .admin-table-row:hover td {
-  background: #fffdf9 !important;
-}
-
-/* Action buttons in Admin table */
-.page-shell-admin .admin-action-btn {
-  border: 1px solid #ebdcc5 !important;
-  background: #fdfbf7 !important;
-  color: #57534e !important;
-  transition: all 0.15s ease !important;
-}
-
-.page-shell-admin .admin-action-btn:hover {
-  background: #ffffff !important;
-  border-color: #d97706 !important;
-  color: #b45309 !important;
-  transform: translateY(-1px);
-}
-
-.page-shell-admin .admin-action-btn.delete-btn:hover {
-  border-color: #ef4444 !important;
-  color: #dc2626 !important;
-  background: #fef2f2 !important;
-}
-
-

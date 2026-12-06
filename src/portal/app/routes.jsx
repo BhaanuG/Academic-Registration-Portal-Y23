@@ -198,6 +198,14 @@ function ScrollToTop() {
   return null;
 }
 
+// Older student links: /8-2/... (Bhaanu's) and /4-2/{id}/{name}/{page} without /Student/.
+function LegacyStudentRedirect() {
+  const { pathname } = useLocation();
+  const [, , id, name, ...rest] = pathname.split("/");
+  if (rest[0] === "Student") rest.shift();
+  return <Navigate to={rest.length ? `/4-2/${id}/${name}/Student/${rest.join("/")}` : HOME} replace />;
+}
+
 export function PortalRoutes() {
   return (
     <>
@@ -211,14 +219,17 @@ export function PortalRoutes() {
         <Route path="/4-2/Admin/G-Bhaanu-Sai/:pageName?" element={<AdminRoute />} />
 
         {/* Deep routes for Subject Selection and Faculty Preferences */}
-        <Route path="/4-2/:studentId/:studentName/Subject-Selection/:bucketNum/:bucketCode" element={<PortalRoute />} />
+        <Route path="/4-2/:studentId/:studentName/Student/Subject-Selection/:bucketNum/:bucketCode" element={<PortalRoute />} />
         <Route
-          path="/4-2/:studentId/:studentName/Faculty-Preferences/:bucketNum/:bucketCode/:courseName/:courseCode"
+          path="/4-2/:studentId/:studentName/Student/Faculty-Preferences/:bucketNum/:bucketCode/:courseName/:courseCode"
           element={<PortalRoute />}
         />
 
         {/* Standard student pages */}
-        <Route path="/4-2/:studentId/:studentName/:pageName" element={<PortalRoute />} />
+        <Route path="/4-2/:studentId/:studentName/Student/:pageName" element={<PortalRoute />} />
+
+        <Route path="/8-2/:studentId/:studentName/*" element={<LegacyStudentRedirect />} />
+        <Route path="/4-2/:studentId/:studentName/*" element={<LegacyStudentRedirect />} />
 
         {/* "/", /KLEF/... and anything unknown go to the sign-in page. */}
         <Route path="*" element={<Navigate to={HOME} replace />} />

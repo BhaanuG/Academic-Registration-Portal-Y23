@@ -18,7 +18,7 @@
 }
 
 .guidelines-modal-container {
-  width: min(860px, 94vw) !important;
+  width: min(960px, 94vw) !important;
   max-height: calc(100vh - 48px) !important;
   background: #ffffff !important;
   border-radius: 18px !important;

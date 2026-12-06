@@ -6,7 +6,7 @@
   --subject-navy: var(--institution-navy);
   --subject-blue: #356ae6;
   --subject-blue-secondary: #6b8fd6;
-  --subject-bg: #fdf8ee;
+  --subject-bg: #fbf3de;
   --subject-surface: #ffffff;
   --subject-soft: #fbf3e2;
   --subject-selected: #fef08a;
@@ -999,13 +999,24 @@ footer span:last-child {
 }
 
 footer a {
-  color: var(--muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 14px;
+  border-radius: 9999px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1e3a8a;
+  font-weight: 700;
   text-decoration: none;
+  transition: all 150ms ease;
 }
 
 footer a:hover {
-  color: var(--green);
-  text-decoration: underline;
+  background: #dbeafe;
+  border-color: #93c5fd;
+  color: #172554;
+  text-decoration: none;
 }
 
 .page-heading {
@@ -5708,7 +5719,7 @@ select:focus-visible {
   --brand-blue-border: #bfdbfe;
 
   /* Semantic Surfaces */
-  --surface-base: #fdf8ee;
+  --surface-base: #fbf3de;
   --surface-card: #ffffff;
   --surface-subtle: #fbf3e2;
   --surface-muted: #f4ecdc;

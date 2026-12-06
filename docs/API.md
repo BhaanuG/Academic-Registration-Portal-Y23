@@ -63,7 +63,7 @@ What a sign-in (or `GET /portal-api/auth` with a valid cookie) returns for a stu
   "base": { "writer": null, "seq": null },
   "selections": { "C1": "OE1CODE", "C2": "NONE" },
   "preferences": { "CODE-L": ["F1", "", "F3"], "CODE-T-L1-R1": "F4" },
-  "lastRoute": "/4-2/2300000001/Name/My-Preference.php",
+  "lastRoute": "/4-2/2300000001/Name/Student/My-Preference.php",
   "clusterId": "Cluster-1"
 }
 ```
@@ -82,7 +82,7 @@ The answer is `{ registration }`:
     "selections": { "C1": "OE1CODE" },
     "preferences": { "CODE-L": ["F1", "", "F3"] },
     "finalization": { "status": "EDITABLE", "finalized_at": null, "reopened_at": null },
-    "lastRoute": "/4-2/2300000001/Name/My-Preference.php",
+    "lastRoute": "/4-2/2300000001/Name/Student/My-Preference.php",
     "version": { "writer": "random-name-of-this-page", "seq": 4 }
   }
 }

@@ -5,7 +5,7 @@
    ========================================================================== */
 
 .developer-shell.developer-reference {
-  background: #fdf8ee;
+  background: #fbf3de;
   color: #1e293b;
   min-height: 100vh;
   display: flex;
@@ -19,7 +19,7 @@
   max-width: none;
   box-sizing: border-box;
   margin: 0 auto;
-  padding: 32px clamp(20px, 5.5vw, 76px) 64px;
+  padding: 16px clamp(20px, 5.5vw, 76px) 48px;
 }
 
 /* University Header aligned to the same full-width container */
@@ -28,20 +28,19 @@
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  padding-bottom: 24px;
-  border-bottom: 1px solid rgba(226, 232, 240, 0.8);
-  margin-bottom: 32px;
+  padding-bottom: 0;
+  margin-bottom: 14px;
 }
 
 .developer-reference-header .return-portal {
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  font-size: 13.5px;
-  font-weight: 600;
+  gap: 6px !important;
+  font-size: 12px !important;
+  font-weight: 600 !important;
   color: #24344d;
   text-decoration: none;
-  padding: 9px 18px;
+  padding: 6px 12px !important;
   border-radius: 8px;
   background: #ffffff;
   border: 1px solid #e2e8f0;

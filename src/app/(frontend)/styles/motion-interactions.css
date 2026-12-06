@@ -336,3 +336,16 @@ textarea:focus,
 .faculty-directory-page .admin-data-table td strong {
   text-transform: capitalize;
 }
+
+/* Phase 3 UX: Tactile active states & crisp page transitions */
+.nav-item-btn:active,
+.subject-card:active {
+  transform: scale(0.99);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .nav-item-btn:active,
+  .subject-card:active {
+    transform: none !important;
+  }
+}

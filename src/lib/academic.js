@@ -61,6 +61,10 @@ export async function loadStudent(db, studentId) {
   const cluster = await db.collection('clusters').findOne({ id: student.cluster_id })
   student.cluster_name = cluster?.name ?? null
   student.cluster_range = cluster?.section_range ?? null
+  // The counselor's designation and department come from the faculty list when the student row has none.
+  const counselor = student.counselor_id ? await db.collection('faculty').findOne({ id: student.counselor_id }) : null
+  student.counselor_designation = student.counselor_designation || counselor?.designation || null
+  student.counselor_dept = counselor?.department ?? null
   const rows = (await db.collection('student_assigned_buckets').find({ student_id: doc._id }).toArray()).map(strip)
   return { student, rows }
 }

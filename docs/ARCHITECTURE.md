@@ -22,11 +22,12 @@ flowchart LR
 | Address | Page |
 | --- | --- |
 | `/4-2/GBS.php` | Sign in. `/` and `/login` redirect here (`next.config.mjs`); unknown addresses also lead here. |
-| `/4-2/<student ID>/<name>/<page>.php` | Student pages: `Academic-Overview`, `Cluster-Selection`, `Subject-Selection`, `Faculty-Preferences`, `Faculty-Directory`, `My-Preference`, `My-Profile` |
-| `/4-2/<student ID>/<name>/Subject-Selection/<bucket no>/<bucket code>.php` | One bucket of course selection |
-| `/4-2/<student ID>/<name>/Faculty-Preferences/<bucket no>/<bucket code>/<course>/<course code>.php` | Faculty preferences for one bucket and course |
+| `/4-2/<student ID>/<name>/Student/<page>.php` | Student pages: `Academic-Overview`, `Cluster-Selection`, `Subject-Selection`, `Faculty-Preferences`, `Faculty-Directory`, `My-Preference`, `My-Profile` |
+| `/4-2/<student ID>/<name>/Student/Subject-Selection/<bucket no>/<bucket code>.php` | One bucket of course selection |
+| `/4-2/<student ID>/<name>/Student/Faculty-Preferences/<bucket no>/<bucket code>/<course>/<course code>.php` | Faculty preferences for one bucket and course |
 | `/4-2/Admin/G-Bhaanu-Sai/<page>.php` | Admin pages: `Dashboard`, `Students`, `Faculty`, `Buckets`, `Courses`, `Reset-Password`, `Admins`, `My-Profile` |
 | `/4-2/Developer/G-Bhaanu-Sai.php` | About the developer |
+| `/8-2/<student ID>/<name>/Student/...`, `/4-2/<student ID>/<name>/<page>.php` | Older student links: redirect to the `/4-2/.../Student/...` address |
 
 `.php` is only part of the name; there is no PHP. The name in a student address is decoration. Only the ID counts, and it must be the signed-in student. Student and admin addresses are checked again by the API, so a page address cannot reveal anything by itself.
 

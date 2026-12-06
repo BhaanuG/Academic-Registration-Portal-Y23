@@ -11,6 +11,7 @@ import {
   X,
   ChevronLeft,
   ChevronRight,
+  User,
 } from "lucide-react";
 import { toTitleCase } from "../../utils/validation";
 import { request } from "../../services/request";
@@ -258,168 +259,97 @@ export default function StudentsPage({
         <table className="admin-data-table admin-grid-bordered">
           <thead>
             <tr>
-              <th style={{ width: "4%", textAlign: "center" }}>
-                <input
-                  type="checkbox"
-                  aria-label="Select all students on current page"
-                  checked={paginatedRecords.length > 0 && selectedIds.size === paginatedRecords.length}
-                  onChange={handleToggleSelectAll}
-                  style={{ cursor: "pointer", width: "16px", height: "16px" }}
-                />
-              </th>
-              <th style={{ width: "6%", textAlign: "center" }}>
-                <span>SL NO</span>
-              </th>
-              <th
-                onClick={() => toggleSort("username")}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    toggleSort("username");
-                  }
-                }}
-                tabIndex={0}
-                role="button"
-                aria-label={`Sort by Student ID, currently ${sortBy === "username" ? sortOrder : "none"}`}
-                className="sortable-th"
-                style={{ width: "16%" }}
-              >
+              <th onClick={() => toggleSort("name")} tabIndex={0} role="button" className="sortable-th" style={{ width: "36%" }}>
                 <div className="th-content">
-                  <span>STUDENT ID</span>
-                  <ArrowUpDown size={13} className={sortBy === "username" ? "text-blue-600" : "text-slate-400"} />
+                  <span>STUDENT NAME &amp; ROLL NUMBER</span>
+                  <ArrowUpDown size={13} className="text-blue-600" />
                 </div>
               </th>
-              <th
-                onClick={() => toggleSort("name")}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    toggleSort("name");
-                  }
-                }}
-                tabIndex={0}
-                role="button"
-                aria-label={`Sort by Student Name, currently ${sortBy === "name" ? sortOrder : "none"}`}
-                className="sortable-th"
-                style={{ width: "28%" }}
-              >
-                <div className="th-content">
-                  <span>NAME</span>
-                  <ArrowUpDown size={13} className={sortBy === "name" ? "text-blue-600" : "text-slate-400"} />
-                </div>
-              </th>
-              <th
-                onClick={() => toggleSort("mobileNumber")}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    toggleSort("mobileNumber");
-                  }
-                }}
-                tabIndex={0}
-                role="button"
-                aria-label={`Sort by Contact Number, currently ${sortBy === "mobileNumber" ? sortOrder : "none"}`}
-                className="sortable-th"
-                style={{ width: "20%" }}
-              >
-                <div className="th-content">
-                  <span>CONTACT NUMBER</span>
-                  <ArrowUpDown size={13} className={sortBy === "mobileNumber" ? "text-blue-600" : "text-slate-400"} />
-                </div>
-              </th>
-              <th
-                onClick={() => toggleSort("residencyStatus")}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    toggleSort("residencyStatus");
-                  }
-                }}
-                tabIndex={0}
-                role="button"
-                aria-label={`Sort by Residency Status, currently ${sortBy === "residencyStatus" ? sortOrder : "none"}`}
-                className="sortable-th"
-                style={{ width: "14%" }}
-              >
+              <th onClick={() => toggleSort("residencyStatus")} tabIndex={0} role="button" className="sortable-th" style={{ width: "14%" }}>
                 <div className="th-content">
                   <span>RESIDENCY</span>
-                  <ArrowUpDown size={13} className={sortBy === "residencyStatus" ? "text-blue-600" : "text-slate-400"} />
                 </div>
               </th>
-              <th style={{ width: "14%", textAlign: "center" }}>
+              <th style={{ width: "14%" }}>
+                <div className="th-content">
+                  <span>CLUSTER</span>
+                </div>
+              </th>
+              <th style={{ width: "22%" }}>
+                <div className="th-content">
+                  <span>FACULTY COUNSELOR</span>
+                </div>
+              </th>
+              <th style={{ width: "14%", textAlign: "right", paddingRight: "1.5rem" }}>
                 <span>ACTIONS</span>
               </th>
             </tr>
           </thead>
           <tbody>
-            {paginatedRecords.map((student, index) => {
-              const serialNo = (safeCurrentPage - 1) * pageSize + index + 1;
+            {paginatedRecords.map((student) => {
+              const initials = toTitleCase(student.name || "S")
+                .split(" ")
+                .filter(Boolean)
+                .slice(0, 2)
+                .map((p) => p[0])
+                .join("")
+                .toUpperCase();
               return (
                 <tr
                   key={student.id}
-                  className={`admin-table-row ${selectedStudent?.id === student.id ? "row-selected" : ""} ${selectedIds.has(student.id) ? "row-checked" : ""}`}
+                  className={`admin-table-row ${selectedStudent?.id === student.id ? "row-selected" : ""}`}
                 >
-                  {/* Select Checkbox */}
-                  <td style={{ textAlign: "center" }} onClick={(e) => e.stopPropagation()}>
-                    <input
-                      type="checkbox"
-                      aria-label={`Select student ${student.username}`}
-                      checked={selectedIds.has(student.id)}
-                      onChange={(e) => handleToggleSelectRow(student.id, e)}
-                      style={{ cursor: "pointer", width: "15px", height: "15px" }}
-                    />
-                  </td>
-
-                  {/* 1. SL NO */}
-                  <td style={{ textAlign: "center", fontWeight: "600", color: "#64748b" }}>
-                    {serialNo}
-                  </td>
-
-                  {/* 2. STUDENT ID */}
-                  <td onClick={(e) => handleRowClick(student, e)} className="clickable-td">
-                    <span className="font-mono font-bold text-slate-900 tracking-wide text-xs">
-                      {student.username}
-                    </span>
-                  </td>
-
-                  {/* 3. NAME */}
-                  <td onClick={(e) => handleRowClick(student, e)} className="clickable-td">
-                    <div className="admin-cell-user">
-                      <div className="admin-avatar-sm">
-                        <GraduationCap size={15} />
-                      </div>
+                  {/* 1. STUDENT NAME & ROLL NUMBER */}
+                  <td onClick={(e) => handleRowClick(student, e)} className="clickable-cell">
+                    <div className="student-profile-cell">
+                      <div className="student-avatar-badge">{initials}</div>
                       <div>
-                        <strong className="capitalize">{toTitleCase(student.name)}</strong>
+                        <span className="student-primary-name">{toTitleCase(student.name)}</span>
+                        <span className="student-secondary-id">
+                          {student.username} · {student.universityEmail || `${student.username}@kluniversity.in`}
+                        </span>
                       </div>
                     </div>
                   </td>
 
-                  {/* 4. CONTACT NUMBER */}
-                  <td onClick={(e) => handleRowClick(student, e)} className="clickable-td">
-                    <span className="font-medium text-slate-800 text-xs">
-                      {student.mobileNumber || "—"}
-                    </span>
+                  {/* 2. RESIDENCY */}
+                  <td onClick={(e) => handleRowClick(student, e)} className="clickable-cell">
+                    <span className="badge-residency">{student.residencyStatus || "—"}</span>
                   </td>
 
-                  {/* 5. RESIDENCY */}
-                  <td>
-                    <span className="admin-residency-pill">{student.residencyStatus || "Hosteler"}</span>
+                  {/* 3. CLUSTER */}
+                  <td onClick={(e) => handleRowClick(student, e)} className="clickable-cell">
+                    <span className="badge-cluster">{student.cluster || "—"}</span>
+                  </td>
+
+                  {/* 4. FACULTY COUNSELOR */}
+                  <td onClick={(e) => handleRowClick(student, e)} className="clickable-cell">
+                    <div>
+                      <span className="student-primary-name">
+                        {student.counselor?.name || student.counselorName || "Not Assigned"}
+                      </span>
+                      <span className="student-secondary-id">
+                        {student.counselor?.employeeId || student.counselorId
+                          ? `ID: ${student.counselor?.employeeId || student.counselorId}`
+                          : "—"}
+                      </span>
+                    </div>
                   </td>
 
                   {/* 6. CRUD ACTIONS */}
-                  <td style={{ textAlign: "center" }}>
-                    <div className="admin-row-actions justify-center">
+                  <td style={{ paddingRight: "1.25rem" }}>
+                    <div className="admin-actions-cell">
                       <button
                         type="button"
-                        className="admin-action-btn edit-btn"
-                        onClick={() => onResetPassword && onResetPassword(student)}
-                        title="Reset password to mobile number"
+                        className="admin-action-icon-btn"
+                        onClick={(e) => handleRowClick(student, e)}
+                        title="View student profile"
                       >
-                        <KeyRound size={15} />
+                        <User size={15} />
                       </button>
                       <button
                         type="button"
-                        className="admin-action-btn edit-btn"
+                        className="admin-action-icon-btn"
                         onClick={() => onEdit(student)}
                         title="Edit student"
                       >
@@ -427,7 +357,15 @@ export default function StudentsPage({
                       </button>
                       <button
                         type="button"
-                        className="admin-action-btn delete-btn"
+                        className="admin-action-icon-btn"
+                        onClick={() => onResetPassword && onResetPassword(student)}
+                        title="Reset password to mobile number"
+                      >
+                        <KeyRound size={15} />
+                      </button>
+                      <button
+                        type="button"
+                        className="admin-action-icon-btn danger"
                         onClick={() => onDelete(student)}
                         title="Delete student"
                       >

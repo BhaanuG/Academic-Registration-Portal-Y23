@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Brand from "../common/Brand";
 import PortalFooter from "./PortalFooter";
 import {
@@ -32,6 +32,13 @@ export default function PortalShell({ page, setPage, onLogout, studentId, childr
   const now = new Date();
   const semester = 8;
 
+  // Escape closes the phone menu.
+  useEffect(() => {
+    const close = (e) => e.key === "Escape" && setMobileMenuOpen(false);
+    window.addEventListener("keydown", close);
+    return () => window.removeEventListener("keydown", close);
+  }, []);
+
   const currentNav = navItems.find((item) => item.key === page) || navItems[0];
 
   return (
@@ -45,6 +52,7 @@ export default function PortalShell({ page, setPage, onLogout, studentId, childr
               className="student-mobile-menu-btn text-slate-300 hover:text-white"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               aria-label="Toggle navigation menu"
+              aria-expanded={mobileMenuOpen}
             >
               {mobileMenuOpen ? <X size={22} /> : <Menu size={22} />}
             </button>
@@ -84,6 +92,7 @@ export default function PortalShell({ page, setPage, onLogout, studentId, childr
                 key={key}
                 type="button"
                 className={`nav-item-btn ${isActive ? "active" : ""}`}
+                aria-current={isActive ? "page" : undefined}
                 onClick={() => {
                   setPage(key);
                   setMobileMenuOpen(false);

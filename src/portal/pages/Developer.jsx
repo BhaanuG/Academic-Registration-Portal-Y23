@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import { ArrowDown, ArrowLeft, BriefcaseBusiness, Code2, ExternalLink, Github, Linkedin, Mail, Sparkles, Trophy } from "lucide-react";
 import { Link, useLocation } from "react-router";
-import Brand from "../components/common/Brand";
 import PortalFooter from "../components/layout/PortalFooter";
 import { useAuth } from "../hooks/useAuth";
 import { getRegistration } from "../services/registrationService";
@@ -48,7 +47,6 @@ export default function Developer() {
     <div className="developer-shell developer-reference">
       <main className="developer-reference-page">
         <header className="developer-reference-header">
-          <Brand />
           <Link className="return-portal" to={returnTo}>
             <ArrowLeft size={18} /> Return to Portal
           </Link>
