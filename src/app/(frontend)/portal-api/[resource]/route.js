@@ -129,6 +129,12 @@ export async function GET(request, { params }) {
         const student = eligibilityEngine.getStudentProfile(targetId) || academicDb.getStudent(targetId);
         if (!student) return NextResponse.json({ ok: false, message: 'Student not found.' }, { status: 404 });
 
+        const { getStudentPrivateDetails } = await import('@/lib/db/supabaseClient');
+        const privateData = await getStudentPrivateDetails(targetId);
+        if (privateData?.mobile_number) {
+          student.mobile_number = privateData.mobile_number;
+        }
+
         return NextResponse.json({ ok: true, data: student });
       }
 
