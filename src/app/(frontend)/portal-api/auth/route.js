@@ -55,7 +55,7 @@ export const POST = handler(async (request) => {
   const account = admin || student
   const valid = await verifyPassword(password, account?.passwordHash)
   if (!account?.passwordHash || !valid) {
-    throw new HttpError(401, 'The ID or password entered is incorrect.')
+    throw clearAttempts.refusal(new HttpError(401, 'The ID or password entered is incorrect.'))
   }
 
   clearAttempts()
@@ -73,7 +73,7 @@ export const PUT = handler(async (request) => {
   if (typeof currentPassword !== 'string') throw new HttpError(400, 'Enter your current password.')
   const clearAttempts = await limitPasswordCheck(db, request, account._id)
   if (!(await verifyPassword(currentPassword, account.passwordHash))) {
-    throw new HttpError(400, 'The current password entered is incorrect.')
+    throw clearAttempts.refusal(new HttpError(400, 'The current password entered is incorrect.'))
   }
   clearAttempts()
   if (await verifyPassword(newPassword, account.passwordHash)) {

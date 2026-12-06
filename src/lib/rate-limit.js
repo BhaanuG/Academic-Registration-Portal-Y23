@@ -20,6 +20,10 @@ export async function hit(db, { key, windowMs = MINUTE, max, message }) {
   return _id
 }
 
+// A network-wide limit refuses only wrong passwords: a whole campus shares one address, so honest
+// typos or one attacker there must not lock every student out. Per-account limits still apply.
+const soft = (counting) => counting.then((id) => ({ id }), (err) => { if (err.status !== 429) throw err; return { err } })
+
 /** Every signed-in request. Per account, because a whole campus can share one address. */
 export const limitAccount = (db, { role, username }) =>
   hit(db, { key: `api|${role}|${username}`, max: 300, message: 'Too many requests. Please wait a minute.' })
@@ -30,14 +34,14 @@ export const limitAccount = (db, { role, username }) =>
  */
 export async function limitPasswordCheck(db, request, username) {
   const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() || 'local'
-  await hit(db, { key: `login|${ip}`, max: 1000, message: 'The portal is busy on this network. Please wait a minute.' })
+  const busy = soft(hit(db, { key: `login|${ip}`, max: 1000, message: 'The portal is busy on this network. Please wait a minute.' }))
   // Failures across all accounts: stops one address trying common passwords on everyone.
-  const failureCount = hit(db, {
+  const failureCount = soft(hit(db, {
     key: `fail|${ip}`,
     windowMs: 60 * MINUTE,
     max: 300,
     message: 'Too many failed attempts from this network. Try again in an hour.',
-  })
+  }))
   // Per account and network address, so nobody can lock a student out from elsewhere. Someone on
   // the same address still can, slowly, since refused attempts do not reach the daily limit.
   const shortCount = hit(db, {
@@ -46,7 +50,7 @@ export async function limitPasswordCheck(db, request, username) {
     max: 10,
     message: 'Too many attempts. Try again in 5 minutes.',
   })
-  const [failures, short] = await Promise.all([failureCount, shortCount])
+  const [network, failures, short] = await Promise.all([busy, failureCount, shortCount])
   const daily = await hit(db, {
     key: `fail|${ip}|${username}`,
     windowMs: 24 * 60 * MINUTE,
@@ -55,11 +59,14 @@ export async function limitPasswordCheck(db, request, username) {
   })
   const counters = db.collection('rate_limits')
   // Cleared after the answer is sent, so the student does not wait for it.
-  return () =>
+  const clear = () =>
     after(() =>
       Promise.all([
-        counters.updateOne({ _id: failures }, { $inc: { count: -1 } }),
+        failures.id && counters.updateOne({ _id: failures.id }, { $inc: { count: -1 } }),
         counters.deleteMany({ _id: { $in: [short, daily] } }),
       ]),
     )
+  /** The error for a wrong password: the network-wide refusal if one applies, else `wrong`. */
+  clear.refusal = (wrong) => network.err || failures.err || wrong
+  return clear
 }

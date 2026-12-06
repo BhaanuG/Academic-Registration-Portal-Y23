@@ -811,13 +811,16 @@ test('rate limits: per-account requests and sign-in attempts', async () => {
   // Failures across all accounts from one address.
   const shared = '10.99.0.2'
   await counter(`fail|${shared}`, 3_600_000, 300)
-  const refused = await client({ ip: shared })('POST', 'auth', { username: sid(18), password: mobileOf(18) })
+  // A whole campus shares one address: the right password still gets in, only wrong ones are refused.
+  assert.equal((await client({ ip: shared })('POST', 'auth', { username: sid(18), password: mobileOf(18) })).status, 200)
+  const refused = await client({ ip: shared })('POST', 'auth', { username: sid(18), password: 'wrong-guess' })
   assert.equal(refused.status, 429)
   assert.match(refused.message, /failed attempts from this network/)
   // Everything from one address in a minute.
   const crowded = '10.99.0.3'
   await counter(`login|${crowded}`, 60_000, 1000)
-  const busyNetwork = await client({ ip: crowded })('POST', 'auth', { username: sid(19), password: mobileOf(19) })
+  assert.equal((await client({ ip: crowded })('POST', 'auth', { username: sid(19), password: mobileOf(19) })).status, 200)
+  const busyNetwork = await client({ ip: crowded })('POST', 'auth', { username: sid(19), password: 'wrong-guess' })
   assert.equal(busyNetwork.status, 429)
   assert.match(busyNetwork.message, /busy on this network/)
   // Password changes are limited the same way.
@@ -864,6 +867,15 @@ test('bulk import of students and faculty, replacing the list', async () => {
 
   const history = (await admin('GET', 'imports')).docs.find((d) => d._id === 'import-students-1')
   assert.deepEqual([history.adminName, history.resource, history.file, history.total, history.created, history.unchanged, history.removed], ['Test Admin', 'students', 'students.xlsx', 3, 1, 1, exported.length - 1])
+})
+
+test('changes sent from another website are refused', async () => {
+  await db.collection('students').insertOne(await studentDoc(99))
+  const evil = client({ headers: { origin: 'https://evil.klef.me' } })
+  assert.equal((await evil('POST', 'auth', { username: sid(99), password: mobileOf(99) })).status, 403)
+  assert.equal((await client({ headers: { origin: 'null' } })('POST', 'auth', { username: sid(99), password: mobileOf(99) })).status, 403)
+  const own = client({ headers: { origin: 'http://portal.test' } })
+  assert.equal((await own('POST', 'auth', { username: sid(99), password: mobileOf(99) })).status, 200)
 })
 
 test('no response ever carries a hash, a cipher or a full national number', async () => {

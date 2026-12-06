@@ -26,14 +26,14 @@ export const { hashPassword } = await import('../../src/lib/passwords.js')
 export const responses = []
 let nextIp = 1
 /** A browser: its own cookie jar and network address. Returns `api(method, path, body)` -> { status, ...json }. */
-export function client({ ip = `10.77.${Math.floor(nextIp / 250)}.${(nextIp++ % 250) + 1}` } = {}) {
+export function client({ ip = `10.77.${Math.floor(nextIp / 250)}.${(nextIp++ % 250) + 1}`, headers = {} } = {}) {
   const jar = new Map()
   const api = async (method, path, body) => {
     const [resource, query = ''] = path.split('?')
     const module = resource === 'auth' ? authRoute : resourceRoute
     const request = new Request(`http://portal.test/portal-api/${resource}${query && `?${query}`}`, {
       method,
-      headers: { 'x-forwarded-for': ip },
+      headers: { 'x-forwarded-for': ip, host: 'portal.test', ...headers },
       ...(body !== undefined && { body: JSON.stringify(body) }),
     })
     const response = await globalThis.__portalJar.run(jar, () => module[method](request, { params: Promise.resolve({ resource }) }))
