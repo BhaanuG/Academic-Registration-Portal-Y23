@@ -147,7 +147,8 @@ Deleting a student also deletes their registration and assignments.
 | --- | --- |
 | `GET /registrations` | `{ docs }`: every student's registration |
 | `GET /imports` | `{ docs }`: the newest 50 imports |
-| `GET /dashboard-stats` | `{ data }`: see [Logic, section 12](LOGIC.md#12-dashboard) |
+| `GET /dashboard-stats` | `{ data }`: see [Logic, section 12](LOGIC.md#12-dashboard). Also holds `examResults` (CGPA bands, average, students with courses not cleared) and `people`, one short row per student used by the dashboard's student lists. |
+| `GET /admin-bootstrap` | `{ lists: { students, faculty, buckets, courses, admins }, stats }`: everything the admin portal needs when it opens, in one request |
 | `GET /admins` | `{ docs }`. Also marks the caller as online. Open admin pages call it every minute. |
 | `GET /students?id=…` | `{ password }`: the student's current password, or `null` if it cannot be shown. Each call is written to `password_views` first. |
 
@@ -161,6 +162,7 @@ All take `?studentId=` for administrators. A student may only name their own ID 
 | `GET /student-subjects` | `{ data, count }`: one entry per assignment, with the sections, the faculty found for them, the eligible courses for a choice, and a `status` |
 | `GET /student-eligible-buckets` | `{ data, count }`: the student's buckets with their choices counted |
 | `GET /faculty?studentId=…` | `{ data, count }`: the faculty directory rows for the student |
+| `GET /student-results` | `{ data }`: the student's `exam_results` document, or `null` when none was imported |
 
 ## Bulk import: `PATCH /portal-api/<list>`
 
@@ -173,6 +175,16 @@ For `students`, `faculty`, `buckets` and `courses`, administrators only.
 | 3. Replace only | `{ keep: [ids], expected, log }` | `{ removed }`. Refused with `409` if the number removed has changed since the check. |
 
 A record holds only the fields to change, except faculty, which is always whole. `records` may hold up to 5,000 rows per request. The browser sends 100 at a time.
+
+### Exam results: `PATCH /portal-api/exam-results`
+
+Administrators only. The browser reads the workbook and sends one document per student.
+
+| Step | Body | Result |
+| --- | --- | --- |
+| 1. Check | `{ ids, replace, dryRun: true }` | `total`, `created`, `updated`, `notStudents` (IDs not in `students`, with a sample), `removed`, `removedSample` |
+| 2. Save, in parts | `{ results: [doc], log: { id, file, total } }` | Up to 100 documents per request (the browser sends 50). Each is checked with `cleanExamResult`; a wrong one refuses the request. |
+| 3. Replace only | `{ keep: [ids], expected, log }` | `{ removed }`, refused with `409` if the number has changed since the check |
 
 ## Limits
 

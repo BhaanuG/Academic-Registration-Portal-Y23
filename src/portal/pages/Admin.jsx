@@ -89,13 +89,10 @@ export default function Admin() {
   const load = async () => {
     setLoadingRecords(true);
     try {
-      const keys = Object.values(resources);
-      const [lists, dashboard] = await Promise.all([
-        Promise.all(keys.map((key) => request(key))),
-        request("dashboard-stats"),
-      ]);
-      setData(Object.fromEntries(keys.map((key, i) => [key, lists[i].docs])));
-      setStats(dashboard.data);
+      // One request for every list and the dashboard figures: each request is a server start and a database trip.
+      const { lists, stats: dashboard } = await request("admin-bootstrap");
+      setData(Object.fromEntries(Object.values(resources).map((key) => [key, lists[key] || []])));
+      setStats(dashboard);
     } catch (err) {
       setStatus(err.message);
     } finally {

@@ -11,6 +11,7 @@ import {
   loadTables,
   ONE_TRIP,
 } from '@/lib/academic'
+import { cleanExamResult, InvalidResult } from '@/lib/exam-results'
 import { issueFirstPassword, passwordForNewNumber, readStudentPassword } from '@/lib/passwords'
 import { requireAccount, signedSession } from '@/lib/portal-auth'
 import {
@@ -204,6 +205,20 @@ export const GET = handler(async (request, { params }) => {
   if (resource === 'dashboard-stats') {
     const db = await getDb()
     return { data: await adminRead(() => getDashboardStats(db)) }
+  }
+  if (resource === 'admin-bootstrap') {
+    // Everything the admin pages open with, in one request: each request is a separate server start and
+    // database connection, so five lists and the dashboard as six requests took several times as long.
+    const db = await getDb()
+    const [lists, stats] = await adminRead(() =>
+      Promise.all([Promise.all(RESOURCES.map((name) => listRows(db, name))), getDashboardStats(db)]),
+    )
+    return { lists: Object.fromEntries(RESOURCES.map((name, i) => [name, lists[i]])), stats }
+  }
+  if (resource === 'student-results') {
+    // A student's own exam results; an admin names the student with ?studentId=.
+    const [studentId, db] = await Promise.all([targetStudent(request), getDb()])
+    return { data: await db.collection('exam_results').findOne({ _id: studentId }) }
   }
   if (resource === 'catalogue') {
     await requireAccount()
@@ -416,6 +431,7 @@ const sameValue = (a, b) => isDeepStrictEqual(a ?? '', b ?? '')
  */
 export const PATCH = handler(async (request, { params }) => {
   const { resource } = await params
+  if (resource === 'exam-results') return importExamResults(request)
   if (!Object.hasOwn(REF_FIELD, resource)) throw new HttpError(404, 'Unknown resource.')
   const account = await requireAccount('admin')
   const body = (await request.json().catch(() => null)) || {}
@@ -567,6 +583,79 @@ export const PATCH = handler(async (request, { params }) => {
   const ids = [...firstRow.keys()].map((key) => existing.get(key)?.key ?? changes.find((c) => identity[resource](c.fields).toLowerCase() === key).fields)
   return { ...counts, ids: ids.map((k) => (typeof k === 'string' ? k : identity[resource](k))) }
 })
+
+/**
+ * Exam results import, one document per student (see src/lib/exam-results.js), in three kinds of request:
+ *   { ids, replace, dryRun: true }  what would happen: new, updated, not portal students, and with `replace`
+ *                                   the stored results that are not in the file
+ *   { results, log }                saves up to 100 students: each document replaces the stored one
+ *   { keep, expected, log }         "replace the whole list": deletes the results of students not in `keep`
+ * The browser reads the workbook; every document is checked again here before it is saved.
+ */
+async function importExamResults(request) {
+  const account = await requireAccount('admin')
+  const body = (await request.json().catch(() => null)) || {}
+  const { log } = body
+  const db = await getDb()
+  const results = db.collection('exam_results')
+  const isId = (v) => typeof v === 'string' && /^[0-9A-Z]{5,20}$/.test(v)
+
+  if (body.dryRun) {
+    const { ids } = body
+    if (!Array.isArray(ids) || !ids.length || ids.length > 20000 || !ids.every(isId)) throw new HttpError(400, 'The file has no student IDs to import.')
+    if (new Set(ids).size !== ids.length) throw new HttpError(400, 'A student is listed twice.')
+    const [stored, students] = await Promise.all([results.distinct('_id'), db.collection('students').distinct('_id', { _id: { $in: ids } })])
+    const have = new Set(stored)
+    const known = new Set(students)
+    const inFile = new Set(ids)
+    const notStudents = ids.filter((id) => !known.has(id))
+    const extra = body.replace ? stored.filter((id) => !inFile.has(id)) : []
+    return {
+      total: ids.length,
+      created: ids.filter((id) => !have.has(id)).length,
+      updated: ids.filter((id) => have.has(id)).length,
+      notStudents: notStudents.length,
+      notStudentsSample: notStudents.slice(0, 5),
+      removed: extra.length,
+      removedSample: extra.slice(0, 5),
+    }
+  }
+
+  if (!(isText(log?.id, 64) && isText(log.file, 200) && Number.isSafeInteger(log.total))) throw new HttpError(400, 'The import details are missing.')
+  const saveLog = (counts) =>
+    db.collection('imports').updateOne(
+      { _id: log.id, adminId: account._id },
+      { $setOnInsert: { adminName: account.name, resource: 'exam-results', file: log.file, total: log.total, at: new Date() }, $inc: counts },
+      { upsert: true },
+    )
+
+  if (body.keep) {
+    if (!Array.isArray(body.keep) || !body.keep.length || !body.keep.every(isId)) throw new HttpError(400, 'Nothing to keep.')
+    const filter = { _id: { $nin: body.keep } }
+    if ((await results.countDocuments(filter)) !== body.expected) throw new HttpError(409, 'The results changed while importing, so nothing was deleted. Import the file again.')
+    const { deletedCount } = await results.deleteMany(filter)
+    await saveLog({ removed: deletedCount })
+    return { removed: deletedCount }
+  }
+
+  if (!Array.isArray(body.results) || !body.results.length || body.results.length > 100) throw new HttpError(400, 'Import between 1 and 100 students at a time.')
+  let docs
+  try {
+    docs = body.results.map(cleanExamResult)
+  } catch (err) {
+    throw err instanceof InvalidResult ? new HttpError(400, err.message) : err
+  }
+  if (new Set(docs.map((d) => d._id)).size !== docs.length) throw new HttpError(400, 'A student is listed twice.')
+  const stamp = now()
+  const before = new Set(await results.distinct('_id', { _id: { $in: docs.map((d) => d._id) } }))
+  await results.bulkWrite(
+    docs.map((doc) => ({ replaceOne: { filter: { _id: doc._id }, replacement: { ...doc, updated_at: stamp, updated_by: account._id }, upsert: true } })),
+    { ordered: false },
+  )
+  const created = docs.filter((d) => !before.has(d._id)).length
+  await saveLog({ created, updated: docs.length - created, rows: docs.length, courses: docs.reduce((sum, d) => sum + d.courses.length, 0) })
+  return { created, updated: docs.length - created, ids: docs.map((d) => d._id) }
+}
 
 export const DELETE = handler(async (request, { params }) => {
   const resource = await adminResource(params)

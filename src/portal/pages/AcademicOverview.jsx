@@ -3,6 +3,7 @@ import PageHeading from "../components/common/PageHeading";
 import { findStudentById, getStudentCluster } from "../services/studentData";
 import { getRegistration } from "../services/registrationService";
 import { request } from "../services/request";
+import ExamResults from "../components/ExamResults";
 import {
   CheckCircle2,
   Clock,
@@ -179,6 +180,9 @@ export default function Overview({ studentId, goTo }) {
           </div>
         </div>
       </section>
+
+      {/* Full Width: grades and CGPA from the university's merged exam results */}
+      <ExamResults studentId={studentId} />
     </div>
   );
 }

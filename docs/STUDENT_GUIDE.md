@@ -28,7 +28,7 @@ Changing it signs you out on your other devices. If your mobile number changes l
 
 ## Make your choices
 
-1. **Academic Overview.** Your enrolment details, your counsellor, and how many buckets and courses you have.
+1. **Academic Overview.** Your enrolment details, your counsellor, and how many buckets and courses you have. Under them, **Exam Results** shows your CGPA, credits earned, courses passed and not cleared, and every course by term. Value-added courses are listed apart. If it says *Results not loaded yet*, the administration has not imported them.
 2. **Cluster Selection.** Shows your cluster and its section range. There is nothing to choose. If it says *Cluster Assignment Pending Verification*, you can read the pages but cannot save choices until the administration confirms your cluster.
 3. **Course Selection.** One course in each bucket, or *None of the above*. A bucket with a single prescribed course has nothing to choose. The credit total is at the top, against 25.
 4. **Faculty Preferences.** For each course, rank three lecturers in order: first, second and third preference. This ranking uses the main component of the course (Lecture if it has one, otherwise Tutorial, Practical or Skill). Under each of those three lecturers, rank the lecturers for the other components.

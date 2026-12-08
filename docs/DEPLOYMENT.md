@@ -38,13 +38,13 @@ The DNS for `klef.me` is on Cloudflare (nameservers `daphne.ns.cloudflare.com` a
 
 ### Region
 
-This repository has **no `vercel.json`**, so the functions run in Vercel's default region. Sign-in can be noticeably slower when the server is far from the database. To keep the server in Mumbai, next to the database, add a file named `vercel.json` in the root:
+`vercel.json` in the root keeps the functions in Mumbai (`bom1`), next to the Atlas database:
 
 ```json
 { "regions": ["bom1"] }
 ```
 
-Save it as plain UTF-8. The [Y24 portal](https://github.com/BhaanuG/Academic-Registration-Portal-Y24) keeps this file for that reason.
+Without it, Vercel runs them in its default region (Washington, D.C.), and every database call crosses the world. That was the main reason the portal took about 10 seconds to open. The setting takes effect on the next deployment. If the database moves, change the region to match.
 
 ### Changing `SESSION_SECRET`
 

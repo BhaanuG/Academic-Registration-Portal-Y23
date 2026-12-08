@@ -2,6 +2,7 @@
 // reference tables (`loadTables`, read once per request) and one student's assigned buckets
 // (`loadStudent`): no database access happens after those two calls.
 import optionSheetRules from './optionSheetRules.json' with { type: 'json' }
+import { CGPA_BANDS, cgpaBand } from './exam-results.js'
 
 export const componentNames = { L: 'Lecture', T: 'Tutorial', P: 'Practical', S: 'Skill' }
 
@@ -541,7 +542,7 @@ export async function getDashboardStats(db) {
   const group = (field) => [{ $group: { _id: '$' + field, count: { $sum: 1 } } }]
   const rows = (field, list) => list.map(({ _id, count }) => ({ [field]: _id, count }))
   // Every student figure in one query and both registration figures in another: fewer connections, one trip.
-  const [[s], faculty, allocations, courses, buckets, assignedBuckets, missingSections, [r]] = await Promise.all([
+  const [[s], faculty, allocations, courses, buckets, assignedBuckets, missingSections, [r], people] = await Promise.all([
     db
       .collection('students')
       .aggregate([
@@ -567,6 +568,7 @@ export async function getDashboardStats(db) {
       .collection('registrations')
       .aggregate([{ $facet: { started: [{ $count: 'n' }], finalized: [{ $match: { 'finalization.status': 'FINALIZED' } }, { $count: 'n' }] } }])
       .toArray(),
+    getDashboardPeople(db),
   ])
   const n = (list) => list[0]?.n ?? 0
   const students = n(s.total)
@@ -579,7 +581,7 @@ export async function getDashboardStats(db) {
   const finalized = n(r.finalized)
   const crt = {}
   for (const { student_type, count } of types) {
-    const category = /^crt/i.test(student_type || '') ? 'CRT' : /^noncrt/i.test(student_type || '') ? 'NonCRT' : 'Other'
+    const category = crtCategory(student_type)
     crt[category] = (crt[category] || 0) + count
   }
   const byCount = (a, b) => b.count - a.count
@@ -596,5 +598,62 @@ export async function getDashboardStats(db) {
     addonDist: addon.sort(byCount),
     discrepancies: { unverifiedClusters, missingSections },
     registrations: { started, finalized },
+    examResults: examResultStats(people),
+    people,
+  }
+}
+
+const IS_MISSING_SECTION = { $or: [{ lec_section: null }, { lec_section: 'NA' }, { lec_section: '' }] }
+
+/**
+ * One short row per student with everything the dashboard counts them by, so that a tap on any figure can
+ * list exactly the students behind it: the same fields the counts above are made from.
+ */
+export async function getDashboardPeople(db) {
+  const [students, registrations, missing, results] = await Promise.all([
+    db
+      .collection('students')
+      .find({}, { projection: { name: 1, cluster_id: 1, specialization: 1, student_type: 1, placement_status: 1, addon_status: 1 }, sort: { _id: 1 }, ...ONE_TRIP })
+      .toArray(),
+    db.collection('registrations').find({}, { projection: { 'finalization.status': 1 }, ...ONE_TRIP }).toArray(),
+    db.collection('student_assigned_buckets').aggregate([{ $match: IS_MISSING_SECTION }, { $group: { _id: '$student_id', count: { $sum: 1 } } }]).toArray(),
+    db.collection('exam_results').find({}, { projection: { cgpa: 1, notPassedCount: 1, creditsEarned: 1 }, ...ONE_TRIP }).toArray(),
+  ])
+  const registration = new Map(registrations.map((d) => [d._id, d.finalization?.status === 'FINALIZED' ? 'FINALIZED' : 'STARTED']))
+  const missingById = new Map(missing.map((d) => [d._id, d.count]))
+  const resultById = new Map(results.map((d) => [d._id, d]))
+  return students.map((d) => {
+    const result = resultById.get(d._id)
+    return {
+      id: d._id,
+      name: d.name || '',
+      cluster_id: d.cluster_id ?? null,
+      specialization: d.specialization || '',
+      student_type: d.student_type ?? null,
+      placement_status: d.placement_status ?? null,
+      addon_status: d.addon_status ?? null,
+      registration: registration.get(d._id) || null,
+      missingSections: missingById.get(d._id) || 0,
+      results: Boolean(result),
+      cgpa: typeof result?.cgpa === 'number' ? result.cgpa : null,
+      notPassed: result?.notPassedCount || 0,
+      credits: result?.creditsEarned ?? null,
+    }
+  })
+}
+
+/** CRT, NonCRT or Other, from the student type: the same rule for the counts and for the lists behind them. */
+export const crtCategory = (studentType) => (/^crt/i.test(studentType || '') ? 'CRT' : /^noncrt/i.test(studentType || '') ? 'NonCRT' : 'Other')
+
+function examResultStats(people) {
+  const withResults = people.filter((p) => p.results)
+  const graded = withResults.filter((p) => p.cgpa !== null)
+  const bands = CGPA_BANDS.map(({ label }) => ({ label, count: graded.filter((p) => cgpaBand(p.cgpa) === label).length }))
+  return {
+    students: withResults.length,
+    missing: people.length - withResults.length,
+    averageCgpa: graded.length ? Math.round((graded.reduce((sum, p) => sum + p.cgpa, 0) / graded.length) * 100) / 100 : null,
+    bands,
+    notCleared: withResults.filter((p) => p.notPassed > 0).length,
   }
 }

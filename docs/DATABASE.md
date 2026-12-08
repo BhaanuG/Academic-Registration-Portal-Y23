@@ -19,6 +19,7 @@ Documents are built and checked in `src/lib/records.js`. Nothing outside the fie
 | `courses` | Course (`code` = course code; `_id` assigned by MongoDB) | Yes |
 | `faculty_allocations` | Lecturer, course, section and component | Yes |
 | `registrations` | Student's choices (`_id` = 10-digit ID) | Yes |
+| `exam_results` | Student's exam results and CGPA (`_id` = 10-digit ID) | Yes, by the exam results import |
 | `sections` | Section (`id` = `S-1`) | **No**: read only |
 | `clusters` | Cluster (`id` = `Cluster-1` or `Cluster-2`) | **No**: read only |
 | `student_assigned_buckets` | Student, bucket and course assignment | **No**: read only |
@@ -113,6 +114,21 @@ Courses are looked up by `code`, not by `_id`.
 | `updatedAt` | |
 
 Deleted together with the student.
+
+## `exam_results`: `_id` is the student's ID
+
+Filled by **Bulk Data → Import Exam Results** from the university's merged results workbook (sheets *Merged Results* and *Summary*). The browser reads the workbook and the server checks every document again with `cleanExamResult` (`src/lib/exam-results.js`) before saving. The file itself is not stored.
+
+| Field | Notes |
+| --- | --- |
+| `student_id`, `cgpa` | CGPA from the Summary sheet (or the results sheet) |
+| `courses` | One entry per course and term: `year`, `semester`, `code`, `name`, `grade`, `cgpaGrade`, `semGrade`, `discrepancy`, `gradePoint`, `credits`, `promotion`, `status`, `source`, `valueAdded`. Sorted by year, then Odd, Even, Summer. |
+| `courseCount`, `passedCount`, `notPassedCount`, `creditsEarned` | Worked out from `courses` on save, value-added (`xxCC…`) courses left out. "Not passed" is any status other than PASSED, for example FAILED/DT or PENDING. |
+| `discrepancyCount`, `valueAddedCount`, `valueAddedPassed`, `termCount` | Also worked out on save |
+| `sheetCounts` | The Summary sheet's own course counts, kept to compare with `courses` |
+| `sourceFile`, `updated_at`, `updated_by` | File name, time and administrator of the import |
+
+Imports are recorded in `imports` with `resource: 'exam-results'`. A student without a document shows "Results not loaded yet". Students are not deleted with their results, and the results of a deleted student are only removed by a *Replace* import.
 
 ## `sections`, `clusters`, `student_assigned_buckets`: read only
 

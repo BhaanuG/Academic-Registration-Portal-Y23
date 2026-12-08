@@ -8,8 +8,8 @@ Administrators sign in on the same page as students, with a 10-digit admin ID. T
 
 | Page | What it is for |
 | --- | --- |
-| Dashboard | Totals, breakdowns, recently updated students, quick actions, bulk export and import, and import history |
-| Students List | Students: search, add, edit, delete |
+| Dashboard | Totals, breakdowns, recently updated students, quick actions, bulk export and import, and import history. Every breakdown row (Registration Progress, clusters, CRT, placement, add-on, CGPA, exam results, needs attention) opens a list of the students behind it, with search and **Download CSV**. |
+| Students List | Students: search, add, edit, delete. A student's details also show their exam results and CGPA. |
 | Faculty List | Lecturer allocations: one row per lecturer, course, section and component |
 | Course Buckets | The buckets students choose from, and whether each is available |
 | Course Catalog | The courses in each bucket |
@@ -85,9 +85,19 @@ Exports contain personal data. Do not post them in groups, email them widely or 
 ## Bulk import
 
 1. **Export** the list first, to get the right columns.
-2. Edit it in Excel and save as **CSV UTF-8 (Comma delimited)**.
+2. Edit it and save it as Excel (`.xlsx`), CSV, Word (`.docx`), PDF, or a web page or text table.
 3. In **Bulk Export & Import**, choose the list and the file.
-4. Read what will be added, changed and deleted, then confirm.
+4. Read what will be added, changed and deleted, how many rows were read, and which columns were left out, then confirm.
+
+| File | How it is read |
+| --- | --- |
+| Excel `.xlsx` | The sheet with the best matching column titles; a title row may sit under a heading |
+| CSV or text | Commas, semicolons, tabs or vertical bars; UTF-8 or Windows encoding |
+| Word `.docx` | The tables in the document. Tables with the same columns, for example one per page, are joined. |
+| PDF | Rebuilt from where each word sits on the page. It must be a PDF with text (not a scan), with one row per line and the column titles on top. A long name or e-mail that wraps inside a narrow column may come out with a space in it, so check the confirmation, or use Excel. |
+| Old `.xls` or `.doc` | Refused: open it and **Save As** `.xlsx` or `.docx` |
+
+Column titles may be the export's titles or common names (for example *University ID*, *Regd No* or *Roll No* for the student ID). Columns the import does not know, such as *S.No* or *Remarks*, are left out and named in the confirmation.
 
 | Rule | |
 | --- | --- |
@@ -95,7 +105,7 @@ Exports contain personal data. Do not post them in groups, email them widely or 
 | Blank cell or missing column | Keeps the current value (students, buckets and courses). Faculty rows are always whole. |
 | Same ID twice in the file | An error |
 | Any error | Nothing is saved. Every wrong row is listed with the reason. |
-| Dates | `YYYY-MM-DD` or `DD/MM/YYYY` |
+| Dates | `YYYY-MM-DD`, `DD/MM/YYYY`, `MM/DD/YYYY` (decided per column), `16-Feb-2005`, or an Excel date |
 | Yes and No cells | Become true and false |
 | Components in one cell | `L, T, P` |
 | New student | Needs a 10-digit mobile number, which becomes the first password |
@@ -105,6 +115,16 @@ Exports contain personal data. Do not post them in groups, email them widely or 
 **Import History** shows who imported which file, when, and the result.
 
 Sections, clusters and student assignments are not part of the bulk import. See [Deployment](DEPLOYMENT.md#reference-data).
+
+## Exam results
+
+**Import Exam Results** in **Bulk Export & Import** loads the university's merged results workbook (`.xlsx`, or the same table as CSV, Word or PDF). It reads the results sheet (University ID, Academic Year, Semester, Course Code, Course Name, grades, Grade Point, Credits, Status) and the Summary sheet (CGPA and course counts), and stores one record per student. The file itself is not uploaded.
+
+1. Choose the file. The portal reads it in your browser, which takes a few seconds for 60,000 rows.
+2. Read the confirmation: students found, courses, students not in the Students list, and what would be removed if you tick **Replace**.
+3. Confirm. It saves in parts and shows progress. Importing the same file again changes nothing.
+
+Students then see their results on **Academic Overview**, and you see them in a student's details. The dashboard shows CGPA bands and students with courses not cleared (FAILED, FAILED/DT or PENDING). Any wrong row stops the import and is listed with its row number.
 
 ### Updating the faculty list
 

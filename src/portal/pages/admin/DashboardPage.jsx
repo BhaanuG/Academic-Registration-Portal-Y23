@@ -1,22 +1,40 @@
+import { useState } from "react";
 import AdminPresence from "./AdminPresence";
 import BulkDataPanel from "./BulkDataPanel";
+import StudentListDialog, { clusterLabel } from "./StudentListDialog";
 import { BookOpen, Boxes, GraduationCap, UserRound, Plus, ArrowRight, ShieldCheck, Clock } from "lucide-react";
 
-const clusterLabel = (id) => (id === "UNVERIFIED" ? "Pending verification" : String(id || "").replace("-", " "));
+// The same rule the server counts by (src/lib/academic.js crtCategory), so a list always matches its box.
+const crtCategory = (type) => (/^crt/i.test(type || "") ? "CRT" : /^noncrt/i.test(type || "") ? "NonCRT" : "Other");
+const CGPA_BANDS = [
+  ["9 and above", 9, Infinity],
+  ["8 to 8.99", 8, 9],
+  ["7 to 7.99", 7, 8],
+  ["6 to 6.99", 6, 7],
+  ["Below 6", -Infinity, 6],
+];
 
 // of: what the percentage is out of (defaults to the rows' sum); null shows plain counts.
-function Breakdown({ title, rows, of }) {
+// Every row is a button that lists the students behind its count.
+function Breakdown({ title, rows, of, onOpen }) {
   const total = (of === undefined ? rows.reduce((sum, row) => sum + row.count, 0) : of) || 1;
   return (
     <div>
       <h3 className="mb-2 text-sm font-bold text-slate-800">{title}</h3>
       <ul className="flex flex-col gap-1.5 text-sm">
         {rows.map((row) => (
-          <li key={row.label} className="flex items-center justify-between gap-3 rounded border border-slate-200 bg-white px-3 py-1.5">
-            <span className="min-w-0 truncate text-slate-700">{row.label}</span>
-            <strong className="shrink-0 text-slate-900">
-              {row.count} {of !== null && <span className="font-normal text-slate-500">({Math.round((row.count / total) * 100)}%)</span>}
-            </strong>
+          <li key={row.label}>
+            <button
+              type="button"
+              className="breakdown-row flex w-full items-center justify-between gap-3 rounded border border-slate-200 bg-white px-3 py-1.5 text-left"
+              onClick={() => onOpen(title, row)}
+              title={`Show the ${row.count} ${row.count === 1 ? "student" : "students"}`}
+            >
+              <span className="min-w-0 truncate text-slate-700">{row.label}</span>
+              <strong className="shrink-0 text-slate-900">
+                {row.count} {of !== null && <span className="font-normal text-slate-500">({Math.round((row.count / total) * 100)}%)</span>}
+              </strong>
+            </button>
           </li>
         ))}
         {!rows.length && <li className="text-slate-500">No data yet.</li>}
@@ -27,7 +45,12 @@ function Breakdown({ title, rows, of }) {
 
 export default function AdminDashboard({ summary, stats, onNavigate, onQuickCreate, onImported, ownId }) {
   const recent = [...summary.students].sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""))).slice(0, 4);
-  const { registrations = {}, discrepancies = {} } = stats || {};
+  const { registrations = {}, discrepancies = {}, examResults } = stats || {};
+  const [list, setList] = useState(null);
+  const people = stats?.people || [];
+  const open = (title, row) =>
+    setList({ title: `${title}: ${row.label}`, subtitle: row.subtitle, people: people.filter(row.match), extra: row.extra });
+  const byValue = (field, value) => (p) => (p[field] ?? null) === (value ?? null);
 
   const statCards = [
     {
@@ -232,22 +255,49 @@ export default function AdminDashboard({ summary, stats, onNavigate, onQuickCrea
             </div>
           </div>
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-            <Breakdown title="Registration" of={summary.students.length} rows={[
-              { label: "Started", count: registrations.started || 0 },
-              { label: "Finalized", count: registrations.finalized || 0 },
+            <Breakdown title="Registration" of={summary.students.length} onOpen={open} rows={[
+              { label: "Started", count: registrations.started || 0, match: (p) => p.registration !== null },
+              { label: "Finalized", count: registrations.finalized || 0, match: (p) => p.registration === "FINALIZED" },
+              { label: "Not started", count: Math.max(0, (stats.students || 0) - (registrations.started || 0)), match: (p) => p.registration === null },
             ]} />
-            <Breakdown title="Clusters" rows={(stats.clusterDist || []).map((r) => ({ label: clusterLabel(r.cluster_id), count: r.count }))} />
-            <Breakdown title="CRT / Non-CRT" rows={(stats.crtDist || []).map((r) => ({ label: r.category, count: r.count }))} />
-            <Breakdown title="Placement" rows={(stats.placementDist || []).map((r) => ({ label: r.placement_status || "—", count: r.count }))} />
-            <Breakdown title="Add-on" rows={(stats.addonDist || []).map((r) => ({ label: r.addon_status || "—", count: r.count }))} />
-            <Breakdown title="Needs attention" of={null} rows={[
-              { label: "Clusters not verified", count: discrepancies.unverifiedClusters || 0 },
-              { label: "Course assignments without a section", count: discrepancies.missingSections || 0 },
+            <Breakdown title="Clusters" onOpen={open} rows={(stats.clusterDist || []).map((r) => ({ label: clusterLabel(r.cluster_id), count: r.count, match: byValue("cluster_id", r.cluster_id) }))} />
+            <Breakdown title="CRT / Non-CRT" onOpen={open} rows={(stats.crtDist || []).map((r) => ({ label: r.category, count: r.count, match: (p) => crtCategory(p.student_type) === r.category }))} />
+            <Breakdown title="Placement" onOpen={open} rows={(stats.placementDist || []).map((r) => ({ label: r.placement_status || "—", count: r.count, match: byValue("placement_status", r.placement_status) }))} />
+            <Breakdown title="Add-on" onOpen={open} rows={(stats.addonDist || []).map((r) => ({ label: r.addon_status || "—", count: r.count, match: byValue("addon_status", r.addon_status) }))} />
+            <Breakdown title="Needs attention" of={null} onOpen={open} rows={[
+              { label: "Clusters not verified", count: discrepancies.unverifiedClusters || 0, match: byValue("cluster_id", "UNVERIFIED") },
+              {
+                label: "Course assignments without a section",
+                count: discrepancies.missingSections || 0,
+                match: (p) => p.missingSections > 0,
+                subtitle: `${discrepancies.missingSections || 0} course assignments`,
+                extra: ["missingSections"],
+              },
             ]} />
+            {examResults && (
+              <>
+                <Breakdown
+                  title={examResults.averageCgpa !== null ? `CGPA (average ${examResults.averageCgpa})` : "CGPA"}
+                  onOpen={open}
+                  rows={CGPA_BANDS.map(([label, min, max]) => ({
+                    label,
+                    count: examResults.bands?.find((b) => b.label === label)?.count || 0,
+                    match: (p) => p.cgpa !== null && p.cgpa >= min && p.cgpa < max,
+                    extra: ["credits", "notPassed"],
+                  }))}
+                />
+                <Breakdown title="Exam results" of={null} onOpen={open} rows={[
+                  { label: "Results loaded", count: examResults.students || 0, match: (p) => p.results, extra: ["credits", "notPassed"] },
+                  { label: "With courses not cleared", count: examResults.notCleared || 0, match: (p) => p.notPassed > 0, extra: ["notPassed"] },
+                  { label: "Results not loaded", count: examResults.missing || 0, match: (p) => !p.results },
+                ]} />
+              </>
+            )}
           </div>
         </section>
       )}
 
+      <StudentListDialog list={list} onClose={() => setList(null)} />
       <AdminPresence admins={summary.admins} ownId={ownId} />
       <BulkDataPanel onImported={onImported} />
     </section>

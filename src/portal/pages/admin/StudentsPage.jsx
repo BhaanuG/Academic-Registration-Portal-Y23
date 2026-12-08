@@ -17,6 +17,7 @@ import { toTitleCase } from "../../utils/validation";
 import { request } from "../../services/request";
 import Select from "../../components/common/Select";
 import OverlayPortal from "../../components/common/OverlayPortal";
+import ExamResults from "../../components/ExamResults";
 
 export default function StudentsPage({
   records,
@@ -610,6 +611,12 @@ export default function StudentsPage({
                     </p>
                   )
                 )}
+              </div>
+
+              {/* Section: Exam results from the merged results workbook */}
+              <div className="drawer-section">
+                <h3>Exam Results &amp; CGPA</h3>
+                <ExamResults studentId={selectedStudent.username} compact />
               </div>
 
               <div className="drawer-actions flex gap-2">

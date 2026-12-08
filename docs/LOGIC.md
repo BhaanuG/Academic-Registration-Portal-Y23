@@ -224,7 +224,7 @@ On every **read** as well as every save, saved choices go through `cleanRegistra
 
 ```mermaid
 flowchart LR
-  F[CSV file] --> R[Read in the browser:<br/>separator, quotes, columns]
+  F[xlsx, CSV, docx,<br/>PDF or text file] --> R[Read in the browser:<br/>tables, header row, columns]
   R --> C[Check the whole file<br/>on the server]
   C -- errors --> E[Every wrong row listed<br/>nothing saved]
   C -- ok --> Q{Admin confirms<br/>the counts}
@@ -240,9 +240,10 @@ Four lists can be imported: **Students, Faculty, Courses, Buckets**. Sections, c
 
 | Rule | Where |
 | --- | --- |
-| The separator is guessed from the first line: comma, semicolon or tab. Quoted cells and line breaks inside cells are read. | `bulkImport.js` |
-| Columns are matched by the names in the export. Empty cells and missing columns change nothing. | `bulkImport.js`, *server* |
-| `DD/MM/YYYY` dates are turned into `YYYY-MM-DD` in the browser. Yes and No cells become true and false. | `bulkImport.js` |
+| The format is found from the file's first bytes, not its name: `.xlsx` (read-excel-file), `.docx` tables (mammoth), PDF (pdf.js, rows rebuilt from word positions), HTML tables, or delimited text (comma, semicolon, tab or `\|`; UTF-8, else Windows-1252). Old `.xls` and `.doc` are refused with "Save As" instructions. | `readTables.js` |
+| The header row is the first row (of the first 25) whose titles best match the list's columns: the export's titles first, then common names such as *University ID* or *Regd No*. Tables with the same columns (one per page) are joined. Columns that match nothing are left out and named in the confirmation. | `bulkImport.js` |
+| Empty cells and missing columns change nothing. | `bulkImport.js`, *server* |
+| Dates become `YYYY-MM-DD` in the browser. For `nn/nn/yyyy`, each column is read as day-first unless a value over 12 in the first place shows it is month-first. Month names, two-digit years and Excel dates are read. Yes/No, True/False, Y/N, 1/0 and Active/Inactive become true and false. | `bulkImport.js` |
 | The browser sends 100 rows at a time. The server accepts up to 5,000 rows in one request. | `bulkImport.js`, *server* |
 | The whole file is checked first in one request. Every wrong row is listed with its reason, and nothing is saved while any row is wrong. | *server* dry run |
 | Identity: Student ID; bucket code; course code (capitals ignored); faculty by course, section, component and lecturer. An ID already in the portal is updated, never duplicated. | *server* `identity` |
@@ -253,7 +254,7 @@ Four lists can be imported: **Students, Faculty, Courses, Buckets**. Sections, c
 | **Replace the whole list** also deletes what the file leaves out. The admin must type `REPLACE`. Deletion happens only after every row is saved, and only if the number to delete is still the number the admin confirmed (otherwise `409`). Deleting a bucket that still has courses is refused. | `BulkDataPanel.jsx`, *server* |
 | Replacing students also deletes their registrations and assignments. It cannot be undone, so export first. | *server* |
 | Every import is recorded with the admin, time, file, and counts. | *server* `imports` |
-| A file that is not UTF-8 CSV (for example `.xlsx`) is refused with instructions. | `bulkImport.js` |
+| Exam results have their own import (**Import Exam Results**): one `exam_results` document per student, checked again on the server with `cleanExamResult`, 50 students per request. Two different results for one course and term stop the import. | `examImport.js`, `exam-results.js`, *server* |
 
 ## 11. Bulk export
 
@@ -276,7 +277,11 @@ Four lists can be imported: **Students, Faculty, Courses, Buckets**. Sections, c
 | CRT / Non-CRT | From `student_type`: starts with *CRT*, starts with *NonCRT*, or other |
 | Placement, add-on | Counts by the stored value |
 | Needs attention | Clusters not verified; assignments with no lecture section (`NA`, blank or empty) |
-| Registration | Started and finalized registrations |
+| Registration | Finalized, started, and not started |
+| CGPA | Students per CGPA band from `exam_results`, and the average |
+| Exam results | Results loaded; with courses not cleared (any status other than PASSED, value-added courses left out); not loaded |
+
+Every row opens the list of students it counts (`StudentListDialog.jsx`), built from `people` in the dashboard data, with search and a CSV download. The admin portal loads its lists and these figures in one request (`/admin-bootstrap`).
 
 ## 13. Messages and time
 

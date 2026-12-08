@@ -1,0 +1,22 @@
+/* Admin dashboard: every Registration Progress figure opens the list of students behind it. */
+.breakdown-row { cursor: pointer; transition: background var(--motion-fast, 160ms), border-color var(--motion-fast, 160ms), box-shadow var(--motion-fast, 160ms); }
+.breakdown-row:hover, .breakdown-row:focus-visible { background: #eff6ff; border-color: #93c5fd; box-shadow: 0 1px 4px rgba(37, 99, 235, 0.15); outline: none; }
+
+.clean-popup-card.dashboard-list-card { width: min(1180px, 96vw) !important; height: min(760px, calc(100vh - 48px)); }
+.dashboard-list-tools { display: flex; align-items: center; gap: 0.75rem; padding: 0.85rem 1.25rem 0.25rem; flex-wrap: wrap; }
+.dashboard-list-search { display: flex; align-items: center; gap: 0.4rem; flex: 1 1 260px; padding: 0.45rem 0.7rem; border: 1px solid #cbd5e1; border-radius: 0.5rem; color: #64748b; background: #fff; }
+.dashboard-list-search input { flex: 1; min-width: 0; border: none; outline: none; font-size: 0.875rem; color: #0f172a; background: transparent; }
+.dashboard-list-search:focus-within { border-color: #3b82f6; box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15); }
+.dashboard-list-count { font-size: 0.8rem; color: #64748b; }
+.dashboard-list-download { display: inline-flex !important; align-items: center; gap: 0.35rem; }
+.dashboard-list-body { flex: 1; overflow: auto !important; padding-top: 0.5rem !important; }
+.dashboard-list-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+.dashboard-list-table th { position: sticky; top: 0; z-index: 1; background: #f1f5f9; color: #475569; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.04em; text-align: left; padding: 0.5rem 0.6rem; white-space: nowrap; border-bottom: 1px solid #e2e8f0; }
+.dashboard-list-table td { padding: 0.45rem 0.6rem; border-bottom: 1px solid #f1f5f9; color: #1e293b; white-space: nowrap; }
+.dashboard-list-table tbody tr:nth-child(even) td { background: #fafafa; }
+.dashboard-list-table tr.clickable { cursor: pointer; }
+.dashboard-list-table tr.clickable:hover td { background: #eff6ff; }
+.dashboard-list-table .num { text-align: right; }
+.dashboard-list-table .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: #1d4ed8; font-weight: 600; }
+.dashboard-list-table .muted { color: #94a3b8; }
+.dashboard-list-empty { margin: 1rem 0; color: #64748b; font-style: italic; }

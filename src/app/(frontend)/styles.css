@@ -6100,6 +6100,8 @@ select:focus {
 @import "./styles/modal-positioning.css";
 @import "./styles/developer-page.css";
 @import "./styles/clean-popup-modal.css";
+@import "./styles/exam-results.css";
+@import "./styles/dashboard-lists.css";
 @import "./styles/platform-responsive.css";
 
 /* Responsive safeguards: prevent overlapping across mobile, tablet, and desktop */

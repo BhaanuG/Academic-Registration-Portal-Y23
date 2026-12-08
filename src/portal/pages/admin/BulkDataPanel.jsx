@@ -1,12 +1,18 @@
 import { useEffect, useState } from "react";
-import { AlertCircle, Download, Upload } from "lucide-react";
+import { AlertCircle, Download, GraduationCap, Upload } from "lucide-react";
 import { useAutoClear } from "../../hooks/useAutoClear";
 import { request } from "../../services/request";
 import { bulkExports, downloadExport } from "./bulkExport";
 import { bulkImports, importFile } from "./bulkImport";
+import { importExamResults } from "./examImport";
+import { ACCEPTED_FILES } from "./readTables";
 
-function confirmImport(active, { created, updated, unchanged, newNumbers, removed, removedSample }) {
-  const lines = [`${active}: ${created} will be added, ${updated} will be overwritten, ${unchanged} stay the same.`];
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+function confirmImport(active, { created, updated, unchanged, newNumbers, removed, removedSample, rows, source, ignored = [], unnamedValues }) {
+  const lines = [`Read ${plural(rows, "row", "rows")} from ${source}.`, `${active}: ${created} will be added, ${updated} will be overwritten, ${unchanged} stay the same.`];
+  if (ignored.length) lines.push(`Columns not used (the portal has no such field): ${ignored.join(", ")}.`);
+  if (unnamedValues) lines.push(`${plural(unnamedValues, "value is", "values are")} in columns without a title and will not be imported.`);
   if (newNumbers) lines.push(`${newNumbers} students get a new mobile number. It becomes their password too, unless they chose their own.`);
   if (!removed) return window.confirm([...lines, "This changes the live portal. Continue?"].join("\n\n"));
   lines.push(
@@ -15,6 +21,24 @@ function confirmImport(active, { created, updated, unchanged, newNumbers, remove
   );
   return window.prompt(lines.join("\n\n"))?.trim().toUpperCase() === "REPLACE";
 }
+
+function confirmExamImport({ total, courses, rows, sheet, summarySheet, created, updated, notStudents, notStudentsSample, removed, removedSample }) {
+  const lines = [
+    `Read ${plural(rows, "result row", "result rows")} from the sheet "${sheet}"${summarySheet ? ` and the CGPA from "${summarySheet}"` : ""}: ${plural(total, "student", "students")}, ${plural(courses, "course result", "course results")}.`,
+    `${created} students get their results for the first time, ${updated} have theirs replaced by this file.`,
+  ];
+  if (notStudents) {
+    lines.push(`${plural(notStudents, "ID is", "IDs are")} not a student in the portal yet (${notStudentsSample.join(", ")}${notStudents > notStudentsSample.length ? "…" : ""}). Their results are kept and show once they are added.`);
+  }
+  if (!removed) return window.confirm([...lines, "Students see these results on their Academic Overview. Continue?"].join("\n\n"));
+  lines.push(
+    `${plural(removed, "student's results are", "students' results are")} not in the file and will be DELETED: ${removedSample.join(", ")}${removed > removedSample.length ? "…" : ""}`,
+    "This cannot be undone. Type REPLACE to continue.",
+  );
+  return window.prompt(lines.join("\n\n"))?.trim().toUpperCase() === "REPLACE";
+}
+
+const listName = (resource) => (resource === "exam-results" ? "Exam results" : resource);
 
 const importedAt = (value) => new Date(value).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" });
 
@@ -53,6 +77,20 @@ export default function BulkDataPanel({ onImported }) {
         });
       } finally {
         setReplace(false); // deleting must be chosen again for every file
+        await Promise.all([onImported(), loadHistory()]);
+      }
+    });
+
+  const importResults = (file) =>
+    run(async () => {
+      try {
+        return await importExamResults(file, {
+          replace,
+          confirm: confirmExamImport,
+          onProgress: (message) => setResult({ message }),
+        });
+      } finally {
+        setReplace(false);
         await Promise.all([onImported(), loadHistory()]);
       }
     });
@@ -118,10 +156,13 @@ export default function BulkDataPanel({ onImported }) {
       </div>
 
       <p className="mb-3 mt-6 text-sm text-slate-600">
-        Import a CSV with the same columns as the export. A record whose ID is already in the portal is overwritten, never
-        duplicated; blank cells keep the current value. You see what will change before anything is saved. A student’s
-        password is their mobile number and follows it when it changes, unless they chose their own. Write dates as
-        YYYY-MM-DD or DD/MM/YYYY.
+        Import an Excel (.xlsx), CSV, PDF or Word (.docx) file. The portal finds the table and its header row, matches
+        the columns by their titles (the export’s titles, or common ones such as University ID, Roll No or Mobile) and
+        leaves out columns it has no field for. A record whose ID is already in the portal is overwritten, never
+        duplicated; blank cells keep the current value. Every row is checked and you see what will change before
+        anything is saved. A student’s password is their mobile number and follows it when it changes, unless they
+        chose their own. Write dates as YYYY-MM-DD or DD/MM/YYYY. A scanned PDF has no text to read: import the file it
+        was made from.
       </p>
       <label className="mb-3 flex items-start gap-2 text-sm text-slate-800">
         <input type="checkbox" className="mt-1" checked={replace} disabled={busy} onChange={(event) => setReplace(event.target.checked)} />
@@ -134,7 +175,7 @@ export default function BulkDataPanel({ onImported }) {
             <div className="action-info"><strong>Import {active}</strong></div>
             <input
               type="file"
-              accept=".csv,text/csv"
+              accept={ACCEPTED_FILES}
               className="sr-only"
               disabled={busy}
               onChange={(event) => {
@@ -145,6 +186,24 @@ export default function BulkDataPanel({ onImported }) {
             />
           </label>
         ))}
+        <label className={`admin-action-btn focus-within:ring-2 focus-within:ring-amber-500 ${busy ? "pointer-events-none opacity-60" : "cursor-pointer"}`}>
+          <div className="action-icon-wrap bg-indigo-50 text-indigo-600"><GraduationCap size={18} /></div>
+          <div className="action-info">
+            <strong>Import Exam Results</strong>
+            <span>The merged results workbook: grades, credits and CGPA for every student</span>
+          </div>
+          <input
+            type="file"
+            accept={ACCEPTED_FILES}
+            className="sr-only"
+            disabled={busy}
+            onChange={(event) => {
+              const [file] = event.target.files;
+              event.target.value = "";
+              if (file) importResults(file);
+            }}
+          />
+        </label>
       </div>
 
       <h3 className="mb-3 mt-6 text-sm font-bold text-slate-800">Import History</h3>
@@ -158,10 +217,11 @@ export default function BulkDataPanel({ onImported }) {
               <tr key={entry._id} className="border-t border-slate-100">
                 <td className="px-3 py-2"><strong>{entry.adminName}</strong><br /><span className="text-slate-500">{entry.adminId}</span></td>
                 <td className="px-3 py-2">{importedAt(entry.at)}</td>
-                <td className="px-3 py-2 capitalize">{entry.resource}</td>
+                <td className="px-3 py-2 capitalize">{listName(entry.resource)}</td>
                 <td className="px-3 py-2 break-all">{entry.file}</td>
                 <td className="px-3 py-2">
                   {entry.created} added, {entry.updated} changed{entry.removed ? `, ${entry.removed} deleted` : ""}
+                  {entry.courses ? ` (${entry.courses} course results)` : ""}
                   {entry.rows < entry.total && <strong className="text-red-700"> (stopped after {entry.rows} of {entry.total} rows)</strong>}
                 </td>
               </tr>
