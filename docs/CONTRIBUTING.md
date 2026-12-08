@@ -1,143 +1,44 @@
-# Contributing to Academic Registration Portal · Y23
+# Contributing
 
-First of all, thank you for considering contributing to the **Academic Registration Portal (Y23)**! Institutional software platforms thrive on precision, meticulous testing, and thoughtful engineering.
+[← README](../README.md) · See also: [Architecture](ARCHITECTURE.md) · [Testing](TESTING.md) · [Code of conduct](CODE_OF_CONDUCT.md) · [Security](SECURITY.md)
 
-Whether you are fixing a typo in documentation, reporting an edge case in cohort allocation rules, or proposing performance enhancements, your contributions are sincerely appreciated.
+Thank you for helping. Small, focused changes are easiest to review.
 
----
+## Steps
 
-## Table of Contents
-1. [Code of Conduct](#code-of-conduct)
-2. [How Can I Contribute?](#how-can-i-contribute)
-   - [Reporting Bugs](#reporting-bugs)
-   - [Suggesting Enhancements](#suggesting-enhancements)
-   - [Contributing Code](#contributing-code)
-3. [Local Development Setup](#local-development-setup)
-4. [Pull Request (PR) Workflow](#pull-request-pr-workflow)
-5. [Commit Message Conventions](#commit-message-conventions)
-6. [Testing & Verification Protocol](#testing--verification-protocol)
-7. [Style Guides & Coding Standards](#style-guides--coding-standards)
+1. Create a branch from `main`, or fork the repository.
+2. Set the project up as in the [README](../README.md#run-it-on-your-computer).
+3. Make the change, and add or adjust a test if behaviour changes.
+4. Run `npm run build`, [`npm test`](TESTING.md), and `npm run format` if you changed code.
+5. Open a pull request that says what changed, why, and how you checked it. Add a screenshot if it can be seen.
 
----
+**Merging into `main` puts the change live straight away** if the project deploys from `main`.
 
-## Code of Conduct
+## Never commit
 
-This project and everyone participating in it is governed by our [Code of Conduct](CODE_OF_CONDUCT.md). By participating, you are expected to uphold this code. Please report unacceptable behavior to **[Bhaanugali@gmail.com](mailto:Bhaanugali@gmail.com)**.
+- `.env` files, connection strings or secrets, including `atlas-credentials-*.env`
+- Real student, parent or faculty data: exports, backups, screenshots, roll-number lists, test data taken from real records
+- First-password lists (`one-time-passwords-*.csv`)
 
----
+Something slipped in? Deleting it in a new commit is not enough, because the history keeps it. Tell the maintainer privately at once, and change any secret it contained.
 
-## How Can I Contribute?
+## Conventions
 
-### Reporting Bugs
-Before creating bug reports, please check existing issues to ensure the problem has not already been reported. When creating an issue, provide as much detail as possible:
+- **Check on the server.** Every new endpoint starts with `requireAccount()`, with the role it needs. Students may only read their own data, and every ID from the request is checked against the signed-in account.
+- **Validate in `src/lib/records.js`.** It lists the fields that can be written. Never pass a request body to the database.
+- **Keep rules in `src/lib/academic.js` pure.** The eligibility engine reads tables once and works on them. New rules belong there, with a test.
+- **Expect errors to be read.** Throw `HttpError(status, 'A sentence the user understands.')`.
+- **Call the API through `request()`** in `src/portal/services/request.js`.
+- **Use the shared parts:** `Select` instead of `<select>`, `OverlayPortal` for dialogs, `PasswordInput` for passwords, `useAutoClear` for messages.
+- **Admin form fields** belong in `adminConfig.js`. The form, the export and the import follow.
+- **Styles:** use the colour variables in `styles.css`; screen-size rules go in `platform-responsive.css`.
+- **Dependencies:** use what Node, the browser or the project already offers before adding one.
+- Comments explain *why*. The code shows *what*.
 
-- **A clear, descriptive title**.
-- **Steps to reproduce the issue**: Exact sequential steps that lead to the behavior.
-- **Expected vs. Actual behavior**: What you anticipated happening versus what actually transpired.
-- **Context details**: Your Node.js version, browser (Chrome, Firefox, Safari, Edge), screen viewport, and whether the issue occurred on student or administrator views.
-- **Screenshots or terminal stack traces**: Visual evidence or raw console errors when applicable.
+## Pull request checklist
 
-### Suggesting Enhancements
-Feature requests are welcomed! When proposing an architectural enhancement:
-- Clearly explain the problem the enhancement solves.
-- Detail why this solution is better than existing workarounds.
-- Specify how it maintains backwards compatibility with existing SQLite schemas and cohort option sheet rules.
-
----
-
-## Local Development Setup
-
-### Prerequisites
-- **Node.js**: `v22.x` or `v24.x` LTS (Required for native `node:sqlite` runtime)
-- **npm**: `v10.x` or higher
-- **Git**: `v2.x`
-
-### Quickstart Commands
-```bash
-# 1. Fork and clone the repository
-git clone https://github.com/<your-username>/Academic-Registration-Portal-Y23.git
-cd Academic-Registration-Portal-Y23
-
-# 2. Configure local development environment
-cp .env.example .env.local
-
-# 3. Install dependencies
-npm install
-
-# 4. Start local development server with Turbopack
-npm run dev
-```
-
-Open [http://localhost:3000](http://localhost:3000) in your browser.
-
----
-
-## Pull Request (PR) Workflow
-
-To submit code changes, follow this structured Git workflow:
-
-1. **Fork the Repository**: Create your personal fork on GitHub.
-2. **Branch from `main`**:
-   ```bash
-   git checkout -b feature/your-feature-name
-   # or
-   git checkout -b fix/issue-description
-   ```
-3. **Branch Naming Standard**:
-   - `feat/` for new features or student/admin capabilities.
-   - `fix/` for bug fixes and logic corrections.
-   - `refactor/` for code restructuring with zero behavioral change.
-   - `perf/` for allocation engine or query performance improvements.
-   - `docs/` for README or markdown documentation updates.
-4. **Adhere to Code Quality**: Run `npm run build` locally to verify that Next.js Turbopack compiles cleanly with **0 errors**.
-5. **Push and Open PR**:
-   ```bash
-   git push origin feature/your-feature-name
-   ```
-   Open a Pull Request targeting `main`. Provide a comprehensive summary of changes, linked issues, and before/after verification evidence.
-
----
-
-## Commit Message Conventions
-
-We follow the standard [Conventional Commits](https://www.conventionalcommits.org/) specification:
-
-```text
-<type>(<scope>): <short imperative description>
-
-[optional body explaining reason for change]
-
-[optional footer referencing issue numbers]
-```
-
-### Accepted Commit Types:
-- `feat`: A new user-facing feature.
-- `fix`: A bug patch.
-- `docs`: Documentation modifications only.
-- `style`: Changes that do not affect the meaning of code (formatting, white-space, CSS adjustments).
-- `refactor`: A code change that neither fixes a bug nor adds a feature.
-- `perf`: A code change that improves execution speed or memory usage.
-- `test`: Adding missing tests or correcting existing tests.
-- `chore`: Build tooling, dependency upgrades, or configuration adjustments.
-
-*Example:*
-```bash
-git commit -m "fix(auth): clear cross-tab localStorage keys upon session logout"
-```
-
----
-
-## Testing & Verification Protocol
-
-Before submitting a Pull Request, verify:
-1. **Compilation**: `npm run build` must succeed without warnings or fatal errors.
-2. **Deterministic Cohort Safety**: Verify that changes do not violate 5D cohort boundaries in `src/lib/db/eligibilityEngine.js` or `optionSheetRules.json`.
-3. **Security Standards**: Ensure zero hardcoded passwords or credentials exist in source files. All authentications must utilize constant-time comparison (`safeCompare`) and parameterized SQLite bindings.
-
----
-
-## Attribution & Questions
-
-For questions regarding institutional curriculum structures or architecture rationale, feel free to contact:
-- **Lead Maintainer**: Bhaanu G (Bhaanu Gali)
-- **Email**: [Bhaanugali@gmail.com](mailto:Bhaanugali@gmail.com) / [2400030952@kluniversity.in](mailto:2400030952@kluniversity.in)
+- [ ] `npm run build` and `npm test` pass
+- [ ] Works on a phone and with the keyboard
+- [ ] No personal data or secrets
+- [ ] Documentation in `docs/` and the README still true
+- [ ] `npm run count` run if files were added or removed

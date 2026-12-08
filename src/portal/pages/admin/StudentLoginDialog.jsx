@@ -27,12 +27,6 @@ export default function StudentLoginDialog({ students, onClose }) {
     };
   }, [student?.username]);
 
-  useEffect(() => {
-    const onKey = (event) => event.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(password);
@@ -65,8 +59,7 @@ export default function StudentLoginDialog({ students, onClose }) {
   ];
 
   return (
-    <OverlayPortal>
-      <div className="student-detail-drawer-scrim" onClick={onClose}>
+    <OverlayPortal onClose={onClose} closeOnOutsideClick className="student-detail-drawer-scrim">
         <div className="admin-confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="student-login-title" onClick={(e) => e.stopPropagation()}>
           <div className="admin-confirm-header">
             <div className="admin-confirm-icon-wrap"><KeyRound size={22} className="text-amber-600" /></div>
@@ -136,7 +129,6 @@ export default function StudentLoginDialog({ students, onClose }) {
             )}
           </div>
         </div>
-      </div>
     </OverlayPortal>
   );
 }

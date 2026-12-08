@@ -3,7 +3,8 @@ import { ArrowDown, ArrowLeft, BriefcaseBusiness, Code2, ExternalLink, Github, L
 import { Link, useLocation } from "react-router";
 import PortalFooter from "../components/layout/PortalFooter";
 import { useAuth } from "../hooks/useAuth";
-import { getLastRoute } from "../services/studentService";
+import { getRegistration } from "../services/registrationService";
+import { HOME } from "../utils/routes";
 
 const links = [
   ["Email", "mailto:Bhaanugali@gmail.com", Mail],
@@ -18,7 +19,7 @@ const links = [
 export default function Developer() {
   const location = useLocation();
   const { studentId } = useAuth();
-  const returnTo = location.state?.from || (studentId ? getLastRoute() : "/") || "/";
+  const returnTo = location.state?.from || (studentId ? getRegistration(studentId).lastRoute : HOME) || HOME;
   const [isScrolled, setIsScrolled] = useState(false);
 
   useEffect(() => {

@@ -1,18 +1,39 @@
+import AdminPresence from "./AdminPresence";
+import BulkDataPanel from "./BulkDataPanel";
 import { BookOpen, Boxes, GraduationCap, UserRound, Plus, ArrowRight, ShieldCheck, Clock } from "lucide-react";
 
-import BulkDataPanel from "./BulkDataPanel";
+const clusterLabel = (id) => (id === "UNVERIFIED" ? "Pending verification" : String(id || "").replace("-", " "));
 
-export default function AdminDashboard({ summary = {}, onNavigate, onQuickCreate }) {
-  const studentsList = Array.isArray(summary?.students) ? summary.students : [];
-  const facultyList = Array.isArray(summary?.faculty) ? summary.faculty : [];
-  const bucketsList = Array.isArray(summary?.buckets) ? summary.buckets : [];
-  const coursesList = Array.isArray(summary?.courses) ? summary.courses : [];
+// of: what the percentage is out of (defaults to the rows' sum); null shows plain counts.
+function Breakdown({ title, rows, of }) {
+  const total = (of === undefined ? rows.reduce((sum, row) => sum + row.count, 0) : of) || 1;
+  return (
+    <div>
+      <h3 className="mb-2 text-sm font-bold text-slate-800">{title}</h3>
+      <ul className="flex flex-col gap-1.5 text-sm">
+        {rows.map((row) => (
+          <li key={row.label} className="flex items-center justify-between gap-3 rounded border border-slate-200 bg-white px-3 py-1.5">
+            <span className="min-w-0 truncate text-slate-700">{row.label}</span>
+            <strong className="shrink-0 text-slate-900">
+              {row.count} {of !== null && <span className="font-normal text-slate-500">({Math.round((row.count / total) * 100)}%)</span>}
+            </strong>
+          </li>
+        ))}
+        {!rows.length && <li className="text-slate-500">No data yet.</li>}
+      </ul>
+    </div>
+  );
+}
+
+export default function AdminDashboard({ summary, stats, onNavigate, onQuickCreate, onImported, ownId }) {
+  const recent = [...summary.students].sort((a, b) => String(b.updatedAt || "").localeCompare(String(a.updatedAt || ""))).slice(0, 4);
+  const { registrations = {}, discrepancies = {} } = stats || {};
 
   const statCards = [
     {
       key: "Students",
       category: "TOTAL REGISTERED STUDENTS",
-      count: summary?.studentsCount ?? studentsList.length ?? 1159,
+      count: stats?.students ?? summary.students.length,
       icon: GraduationCap,
       accent: "blue",
       actionText: "Manage Students List →",
@@ -20,7 +41,7 @@ export default function AdminDashboard({ summary = {}, onNavigate, onQuickCreate
     {
       key: "Faculty",
       category: "TOTAL FACULTY ALLOCATIONS",
-      count: summary?.facultyCount ?? facultyList.length ?? 682,
+      count: stats?.allocations ?? summary.faculty.length,
       icon: UserRound,
       accent: "indigo",
       actionText: "Manage Faculty Allocations →",
@@ -28,7 +49,7 @@ export default function AdminDashboard({ summary = {}, onNavigate, onQuickCreate
     {
       key: "Buckets",
       category: "ACTIVE CURRICULUM BUCKETS",
-      count: summary?.bucketsCount ?? bucketsList.length ?? 9,
+      count: stats?.buckets ?? summary.buckets.length,
       icon: Boxes,
       accent: "amber",
       actionText: "Manage Curriculum Buckets →",
@@ -36,7 +57,7 @@ export default function AdminDashboard({ summary = {}, onNavigate, onQuickCreate
     {
       key: "Courses",
       category: "TOTAL OFFERED COURSES",
-      count: summary?.coursesCount ?? coursesList.length ?? 108,
+      count: stats?.courses ?? summary.courses.length,
       icon: BookOpen,
       accent: "emerald",
       actionText: "Manage Course Catalog →",
@@ -103,7 +124,7 @@ export default function AdminDashboard({ summary = {}, onNavigate, onQuickCreate
           </div>
 
           <div className="admin-recent-list">
-            {studentsList.slice(0, 4).map((student) => (
+            {recent.map((student) => (
               <div
                 key={student.id}
                 className="admin-recent-row"
@@ -116,7 +137,7 @@ export default function AdminDashboard({ summary = {}, onNavigate, onQuickCreate
                 </div>
                 <div className="admin-recent-info">
                   <strong>{student.name}</strong>
-                  <small>{student.username} · {student.cluster || "Cluster 2"}</small>
+                  <small>{student.username} · {student.cluster || "Pending institutional verification"}</small>
                 </div>
                 <div className="admin-recent-badge">
                   <span>{student.residencyStatus || "Hosteler"}</span>
@@ -124,10 +145,10 @@ export default function AdminDashboard({ summary = {}, onNavigate, onQuickCreate
               </div>
             ))}
 
-            {!studentsList.length && (
+            {!recent.length && (
               <div className="admin-empty-state">
                 <Clock size={24} className="text-slate-400" />
-                <p>No recent student records loaded. Click below to view the full student directory.</p>
+                <p>No student records are currently registered in the database.</p>
               </div>
             )}
           </div>
@@ -202,7 +223,33 @@ export default function AdminDashboard({ summary = {}, onNavigate, onQuickCreate
         </aside>
       </div>
 
-      <BulkDataPanel summary={summary} />
+      {stats && (
+        <section className="admin-panel mt-5">
+          <div className="admin-panel-heading">
+            <div>
+              <span className="kicker">Registration Progress</span>
+              <h2>Overview &amp; Breakdowns</h2>
+            </div>
+          </div>
+          <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            <Breakdown title="Registration" of={summary.students.length} rows={[
+              { label: "Started", count: registrations.started || 0 },
+              { label: "Finalized", count: registrations.finalized || 0 },
+            ]} />
+            <Breakdown title="Clusters" rows={(stats.clusterDist || []).map((r) => ({ label: clusterLabel(r.cluster_id), count: r.count }))} />
+            <Breakdown title="CRT / Non-CRT" rows={(stats.crtDist || []).map((r) => ({ label: r.category, count: r.count }))} />
+            <Breakdown title="Placement" rows={(stats.placementDist || []).map((r) => ({ label: r.placement_status || "—", count: r.count }))} />
+            <Breakdown title="Add-on" rows={(stats.addonDist || []).map((r) => ({ label: r.addon_status || "—", count: r.count }))} />
+            <Breakdown title="Needs attention" of={null} rows={[
+              { label: "Clusters not verified", count: discrepancies.unverifiedClusters || 0 },
+              { label: "Course assignments without a section", count: discrepancies.missingSections || 0 },
+            ]} />
+          </div>
+        </section>
+      )}
+
+      <AdminPresence admins={summary.admins} ownId={ownId} />
+      <BulkDataPanel onImported={onImported} />
     </section>
   );
 }

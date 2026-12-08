@@ -11,50 +11,33 @@ import {
   Lock,
 } from "lucide-react";
 import PasswordInput from "../../components/common/PasswordInput";
+import PasswordRules from "../../components/common/PasswordRules";
 import OverlayPortal from "../../components/common/OverlayPortal";
+import { useAutoClear } from "../../hooks/useAutoClear";
+import { request } from "../../services/request";
+import { weakPassword } from "../../utils/validation";
 
 export default function AdminProfilePage({ admin }) {
-  // Initial administrator details from props or defaults
+  // Name, ID and email come from the signed-in account. Contact preferences stay in this browser.
+  const storageKey = `klef-admin-profile-${admin.username}`;
   const [profile, setProfile] = useState({
-    name: admin?.name || "G Bhaanu",
-    username: admin?.username || "2400030952",
-    email: admin?.email || "Bhaanugali@gmail.com",
-    personalEmail: "Bhaanugali@gmail.com",
-    phone: "+91 88973 37687",
-    designation: "Assistant Director of Academic Registration",
-    department: "Office of the Registrar / Computer Science & Engineering",
-    campus: "KLEF Green Fields, Vaddeswaram",
-    role: "System Administrator",
-    accessLevel: "Full Registration Central Administration",
-    lastLogin: "Active Now",
-    mfaStatus: "Enabled (TOTP / SMS)",
-    sessionTimeout: "4 Hours",
-    auditId: "ADM-SEC-8897",
+    name: admin.name,
+    username: admin.username,
+    email: admin.email || "",
+    personalEmail: "",
+    phone: "",
+    campus: "",
+    role: "Administrator",
   });
 
-  // Load custom saved administrator contact details from localStorage if present
   useEffect(() => {
-    const saved = localStorage.getItem("klef-admin-profile");
-    if (saved) {
-      try {
-        const parsed = JSON.parse(saved);
-        setProfile((prev) => ({
-          ...prev,
-          ...parsed,
-          name: parsed.name === "Institutional Administrator" ? "G Bhaanu" : (parsed.name || "G Bhaanu"),
-          username: parsed.username === "8897337687" ? "2400030952" : (parsed.username || "2400030952"),
-          email: parsed.email === "registrar@kluniversity.in" || parsed.email === "bhaanusai.g@kluniversity.in" ? "Bhaanugali@gmail.com" : (parsed.email || "Bhaanugali@gmail.com"),
-        }));
-      } catch {}
-    } else {
-      setProfile((prev) => ({
-        ...prev,
-        name: "G Bhaanu",
-        username: "2400030952",
-        email: "Bhaanugali@gmail.com",
-      }));
+    try {
+      const { personalEmail = "", phone = "", campus = "" } = JSON.parse(localStorage.getItem(storageKey) || "{}");
+      setProfile((prev) => ({ ...prev, name: admin.name, username: admin.username, email: admin.email || "", personalEmail, phone, campus }));
+    } catch {
+      /* unreadable saved contact details are ignored */
     }
-  }, [admin]);
+  }, [admin, storageKey]);
 
   // Editing state for allowable contact fields
   const [isEditing, setIsEditing] = useState(false);
@@ -74,6 +57,8 @@ export default function AdminProfilePage({ admin }) {
   const [pwdError, setPwdError] = useState("");
   const [pwdSuccess, setPwdSuccess] = useState("");
   const [pwdLoading, setPwdLoading] = useState(false);
+  useAutoClear(feedback, () => setFeedback(null));
+  useAutoClear(pwdError, () => setPwdError(""));
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -115,7 +100,7 @@ export default function AdminProfilePage({ admin }) {
     };
 
     // Save to local storage for persistence across reloads
-    localStorage.setItem("klef-admin-profile", JSON.stringify(updated));
+    localStorage.setItem(storageKey, JSON.stringify({ personalEmail: updated.personalEmail, phone: updated.phone, campus: updated.campus }));
     setProfile(updated);
 
     setTimeout(() => {
@@ -125,7 +110,6 @@ export default function AdminProfilePage({ admin }) {
         type: "success",
         text: "Administrator contact preferences updated successfully.",
       });
-      setTimeout(() => setFeedback(null), 4000);
     }, 400);
   };
 
@@ -134,44 +118,31 @@ export default function AdminProfilePage({ admin }) {
     setPwdError("");
     setPwdSuccess("");
 
-    if (!newPwd || newPwd.length < 8) {
-      setPwdError("New administrator password must be at least 8 characters long.");
+    if (newPwd !== confirmPwd) {
+      setPwdError("New passwords do not match.");
       return;
     }
 
-    if (newPwd !== confirmPwd) {
-      setPwdError("New passwords do not match.");
+    const problem = weakPassword(newPwd);
+    if (problem) {
+      setPwdError(problem);
       return;
     }
 
     setPwdLoading(true);
 
     try {
-      const res = await fetch("/portal-api/admin-change-password", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          username: profile.username,
-          currentPassword: currentPwd,
-          newPassword: newPwd,
-        }),
-      });
-
-      const data = await res.json();
-      if (!res.ok || !data.ok) {
-        setPwdError(data.message || "Failed to update administrator password.");
-      } else {
-        setPwdSuccess("Administrator password updated in SQL database successfully! Next sign-in will use this new password.");
-        setCurrentPwd("");
-        setNewPwd("");
-        setConfirmPwd("");
-        setTimeout(() => {
-          setShowPwdModal(false);
-          setPwdSuccess("");
-        }, 2500);
-      }
-    } catch {
-      setPwdError("Unable to reach the server. Please try again.");
+      await request("auth", { method: "PUT", body: { currentPassword: currentPwd, newPassword: newPwd } });
+      setPwdSuccess("Administrator password updated successfully! Next sign-in will use this new password.");
+      setCurrentPwd("");
+      setNewPwd("");
+      setConfirmPwd("");
+      setTimeout(() => {
+        setShowPwdModal(false);
+        setPwdSuccess("");
+      }, 2500);
+    } catch (err) {
+      setPwdError(err.message);
     } finally {
       setPwdLoading(false);
     }
@@ -279,7 +250,7 @@ export default function AdminProfilePage({ admin }) {
               </div>
               <div className="admin-detail-item">
                 <dt>Campus Location</dt>
-                <dd>{profile.campus}</dd>
+                <dd>{profile.campus || "—"}</dd>
               </div>
             </div>
           ) : (
@@ -306,7 +277,7 @@ export default function AdminProfilePage({ admin }) {
                     value={editForm.personalEmail}
                     onChange={(e) => setEditForm({ ...editForm, personalEmail: e.target.value })}
                     className="admin-text-input"
-                    placeholder="e.g., bhaanusai.admin@gmail.com"
+                    placeholder="e.g., name@gmail.com"
                     required
                   />
                 </div>
@@ -323,7 +294,7 @@ export default function AdminProfilePage({ admin }) {
                     value={editForm.phone}
                     onChange={(e) => setEditForm({ ...editForm, phone: e.target.value })}
                     className="admin-text-input"
-                    placeholder="+91 88973 37687"
+                    placeholder="+91 98765 43210"
                     required
                   />
                 </div>
@@ -359,7 +330,7 @@ export default function AdminProfilePage({ admin }) {
         </div>
       </div>
 
-      {/* Clean Modal: Change Administrator Password in SQLite via OverlayPortal */}
+      {/* Clean Modal: Change Administrator Password via OverlayPortal */}
       {showPwdModal && (
         <OverlayPortal
           isOpen={showPwdModal}
@@ -379,7 +350,7 @@ export default function AdminProfilePage({ admin }) {
               </div>
               <div className="clean-popup-header-text">
                 <h3>Change Administrator Password</h3>
-                <p>Updates administrator credentials directly in persistent SQL database</p>
+                <p>Updates your administrator sign-in password</p>
               </div>
               <button
                 type="button"
@@ -408,15 +379,15 @@ export default function AdminProfilePage({ admin }) {
                   </div>
 
                   <div className="clean-popup-detail-row full-col">
-                    <span className="clean-popup-detail-label">New Password (Min 8 Characters)</span>
+                    <span className="clean-popup-detail-label">New Password</span>
                     <PasswordInput
                       value={newPwd}
                       onChange={(e) => setNewPwd(e.target.value)}
                       placeholder="Minimum 8 characters"
                       autoComplete="new-password"
-                      minLength={8}
                       required
                     />
+                    <PasswordRules password={newPwd} />
                   </div>
 
                   <div className="clean-popup-detail-row full-col">
@@ -426,7 +397,6 @@ export default function AdminProfilePage({ admin }) {
                       onChange={(e) => setConfirmPwd(e.target.value)}
                       placeholder="Re-enter new password"
                       autoComplete="new-password"
-                      minLength={8}
                       required
                     />
                   </div>
@@ -462,7 +432,7 @@ export default function AdminProfilePage({ admin }) {
                   disabled={pwdLoading}
                 >
                   <Lock size={14} />
-                  <span>{pwdLoading ? "Updating SQL Database…" : "Update Admin Password"}</span>
+                  <span>{pwdLoading ? "Updating…" : "Update Admin Password"}</span>
                 </button>
               </div>
             </form>

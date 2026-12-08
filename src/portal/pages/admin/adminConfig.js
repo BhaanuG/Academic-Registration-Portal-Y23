@@ -5,6 +5,7 @@ export const adminNavigation = [
   ["Buckets", "Course Buckets"],
   ["Courses", "Course Catalog"],
   ["Reset-Password", "Reset Password"],
+  ["Admins", "Admin Accounts"],
   ["My-Profile", "My Profile"],
 ];
 
@@ -13,6 +14,7 @@ export const resources = {
   Faculty: "faculty",
   Buckets: "buckets",
   Courses: "courses",
+  Admins: "admins",
 };
 
 export const singularLabels = {
@@ -20,23 +22,30 @@ export const singularLabels = {
   Faculty: "faculty member",
   Buckets: "course bucket",
   Courses: "course",
+  Admins: "admin account",
 };
 
 export const fields = {
+  Admins: [
+    ["name", "Name", "text", true],
+    ["username", "Admin ID (10 digits, such as a mobile number)", "text", true],
+    ["email", "Email", "email"],
+  ],
   Students: [
     ["name", "Student Name", "text", true],
     ["username", "Student ID (10 digits)", "text", true],
-    ["dateOfBirth", "Date of Birth", "date", true],
+    ["dateOfBirth", "Date of Birth", "date"],
     ["universityEmail", "University Email (Auto-generated)", "email", false, true],
     ["personalEmail", "Personal Email ID (Optional)", "email"],
     ["mobileNumber", "Mobile Number", "tel"],
     ["gender", "Gender", "select", false, false, ["Male", "Female", "Other", "Prefer not to say"]],
     ["aadhaarNumber", "Aadhaar Number", "text"],
     ["aapaarNumber", "APAAR Number", "text"],
+    ["specialization", "Specialization", "text"],
     ["residencyStatus", "Status (Hosteler / Day Scholar)", "select", false, false, ["Hosteler", "Day Scholar"]],
     ["parentName", "Parent Name", "text"],
     ["parentPhoneNumber", "Parent Phone Number", "tel"],
-    ["cluster", "Cluster Allocation", "select", false, false, ["Cluster 1", "Cluster 2"]],
+    ["cluster", "Cluster Allocation", "select", false, false, ["Cluster 1", "Cluster 2", "Pending institutional verification"]],
     ["counselor.name", "Counselor Name", "text"],
     ["counselor.employeeId", "Counselor EMP ID", "text"],
     ["counselor.designation", "Counselor Designation", "text"],
@@ -49,7 +58,6 @@ export const fields = {
     ["section", "Section (e.g., S - 1)", "text", true],
     ["component", "Component", "multiselect", true, false, ["L", "T", "P", "S"]],
     ["courseCode", "Course Code", "text", true],
-    ["courseName", "Course Name", "text", true],
   ],
   Buckets: [
     ["code", "Bucket Code (e.g. C0, C1)", "text", true],
@@ -75,7 +83,18 @@ export const fields = {
 };
 
 export function readValue(record, path) {
+  if (!record || !path) return "";
   return path.split(".").reduce((value, key) => value?.[key], record) ?? "";
+}
+
+export function setValueByPath(target, path, val) {
+  const parts = path.split(".");
+  let cur = target;
+  for (const part of parts.slice(0, -1)) {
+    if (!cur[part] || typeof cur[part] !== "object") cur[part] = {};
+    cur = cur[part];
+  }
+  cur[parts.at(-1)] = val;
 }
 
 function autoCapitalizeWords(text) {
@@ -85,13 +104,15 @@ function autoCapitalizeWords(text) {
   });
 }
 
-export function normalizeForm(source, section) {
+export function normalizeForm(source, fieldDefs) {
   const value = {};
-  for (const [key] of fields[section] || []) {
-    let val = readValue(source, key);
-    // Auto-capitalize names, titles, departments, designations
+  for (const [key] of fieldDefs || []) {
+    let val = source[key] !== undefined ? source[key] : readValue(source, key);
+    // Auto-capitalize names, titles, departments, designations (codes such as a short name stay as typed)
     if (
       typeof val === "string" &&
+      key !== "shortName" &&
+      key !== "username" &&
       (key.toLowerCase().includes("name") ||
         key.toLowerCase().includes("title") ||
         key.toLowerCase().includes("department") ||
@@ -99,21 +120,7 @@ export function normalizeForm(source, section) {
     ) {
       val = autoCapitalizeWords(val);
     }
-    value[key] = val;
+    setValueByPath(value, key, val);
   }
   return value;
-}
-
-export function setValueByPath(target, path, val) {
-  if (!target || !path) return;
-  const parts = path.split(".");
-  let cur = target;
-  for (let i = 0; i < parts.length - 1; i++) {
-    const p = parts[i];
-    if (!cur[p] || typeof cur[p] !== "object") {
-      cur[p] = {};
-    }
-    cur = cur[p];
-  }
-  cur[parts[parts.length - 1]] = val;
 }

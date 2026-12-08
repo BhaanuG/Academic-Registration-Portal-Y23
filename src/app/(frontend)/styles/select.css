@@ -1,0 +1,128 @@
+/* ==========================================================================
+   DROPDOWNS AND CHECKBOXES IN THE PORTAL'S OWN DESIGN
+   ========================================================================== */
+.portal-select {
+  position: relative;
+  display: inline-flex;
+  width: 100%;
+  min-width: 0;
+}
+
+.portal-select-button {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  text-align: left;
+  cursor: pointer;
+}
+
+.portal-select-button:focus-visible,
+.portal-select-button[aria-expanded="true"] {
+  outline: none;
+  border-color: #d97706 !important;
+  box-shadow: 0 0 0 3px rgba(217, 119, 6, 0.14) !important;
+}
+
+.portal-select-value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.portal-select-arrow {
+  flex-shrink: 0;
+  color: #78716c;
+  transition: transform 160ms ease;
+}
+
+.portal-select-arrow.open {
+  transform: rotate(180deg);
+}
+
+/* A long choice is shortened with "…" instead of widening its column. */
+.pref-dropdown-container .portal-select,
+.subcomponent-table .portal-select,
+.admin-form-grid .portal-select {
+  contain: inline-size;
+}
+
+.admin-select-filter .portal-select {
+  min-width: 150px;
+}
+
+/* Only there so the browser can point at a required choice that is still empty. */
+.portal-select-required {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 1px !important;
+  min-height: 0 !important;
+  padding: 0 !important;
+  border: 0 !important;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.portal-select-list {
+  position: fixed;
+  z-index: 100000; /* above dialogs, which can contain dropdowns */
+  margin: 0;
+  padding: 5px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+  background: #ffffff;
+  border: 1.5px solid #ebdcc5;
+  border-radius: 10px;
+  box-shadow: 0 14px 34px -6px rgba(28, 25, 23, 0.24);
+}
+
+.portal-select-option {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 36px;
+  padding: 8px 10px;
+  border-radius: 7px;
+  color: #1e293b;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.35;
+  cursor: pointer;
+}
+
+.portal-select-option.active {
+  background: #fef3c7;
+}
+
+.portal-select-option.selected {
+  color: #b45309;
+  font-weight: 700;
+}
+
+.portal-select-option[aria-disabled="true"] {
+  color: #a8a29e;
+  cursor: not-allowed;
+}
+
+@media (pointer: coarse) {
+  .portal-select-option {
+    min-height: 44px;
+  }
+}
+
+
+.subcomponent-table .portal-select-button {
+  width: 100%;
+  height: 32px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-xs);
+  font-size: 11px;
+  font-weight: 600;
+  padding: 0 6px;
+  background: #ffffff;
+}

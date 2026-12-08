@@ -1,4 +1,4 @@
-import { componentNames, sectionBase, sectionFor } from "../../services/academicData.js";
+import { componentNames, hydrateAcademicData, sectionBase, sectionFor } from "../../services/academicData.js";
 import { request } from "../../services/request.js";
 import { fields, readValue } from "./adminConfig.js";
 
@@ -70,7 +70,7 @@ export function exportRows(key, data) {
           ...[0, 1, 2].map((i) => {
             const id = ranked[i];
             if (!id) return "";
-            const section = sectionFor(course.courseCode, id, "L", s.cluster, data.faculty);
+            const section = sectionFor(course.courseCode, id, "L", s.cluster);
             if (component === "L") return `${lecturers.get(id)?.facultyName || "Removed"} (${id}) ${section}`;
             // Sub-sections under this lecturer, best first: "51B > 51A > 51C".
             return [1, 2, 3]
@@ -98,6 +98,8 @@ export function toCsv(rows) {
 /** Loads the latest data and downloads it. Returns the number of rows. */
 export async function downloadExport(key) {
   const lists = bulkExports.find(([k]) => k === key)[3];
+  // The section of each preferred lecturer is looked up in the allocations the portal has loaded.
+  if (key === "preferences") hydrateAcademicData(await request("catalogue"));
   const loaded = await Promise.all(lists.map((list) => request(list)));
   const rows = exportRows(key, Object.fromEntries(lists.map((list, i) => [list, loaded[i].docs])));
   const link = document.createElement("a");

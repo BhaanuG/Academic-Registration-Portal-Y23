@@ -14,10 +14,11 @@ import {
   Eye,
   EyeOff,
 } from "lucide-react";
-import { buckets as defaultBuckets } from "../../services/academicData";
+import Select from "../../components/common/Select";
 import OverlayPortal from "../../components/common/OverlayPortal";
 
 export default function BucketsPage({
+  courses = [],
   records,
   onRefresh,
   onAdd,
@@ -31,19 +32,6 @@ export default function BucketsPage({
   const [sortBy, setSortBy] = useState("sortOrder");
   const [sortOrder, setSortOrder] = useState("asc");
   const [selectedBucket, setSelectedBucket] = useState(null);
-  const [liveCourses, setLiveCourses] = useState([]);
-
-  useEffect(() => {
-    // Fetch live course catalog from database API
-    fetch("/portal-api/courses")
-      .then((r) => r.json())
-      .then((res) => {
-        if (res.ok && Array.isArray(res.data)) {
-          setLiveCourses(res.data);
-        }
-      })
-      .catch(() => {});
-  }, []);
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -57,34 +45,21 @@ export default function BucketsPage({
     }
   }, [selectedBucket]);
 
-  // Map bucket code to associated curriculum courses using live DB courses with defaultBuckets fallback
+  // Map bucket code to its courses in the catalogue
   const bucketCoursesMap = useMemo(() => {
     const map = {};
-    // Seed with fallback
-    defaultBuckets.forEach((b) => {
-      map[b.id] = b.subjects || [];
+    courses.forEach((c) => {
+      (map[c.bucket] ||= []).push({
+        code: c.courseCode,
+        name: c.name,
+        credits: c.credits,
+        components: c.components,
+        ltps: [c.lectureHours || 0, c.tutorialHours || 0, c.practicalHours || 0, c.skillHours || 0],
+        description: c.description || "",
+      });
     });
-    // Overlay with live courses from DB if available
-    if (liveCourses.length > 0) {
-      const liveMap = {};
-      liveCourses.forEach((c) => {
-        const bId = c.bucket_id;
-        if (!liveMap[bId]) liveMap[bId] = [];
-        liveMap[bId].push({
-          code: c.code,
-          name: c.name,
-          credits: c.credits,
-          components: Array.isArray(c.components) ? c.components : JSON.parse(c.components || '["L"]'),
-          ltps: [c.lecture_hours || 0, c.tutorial_hours || 0, c.practical_hours || 0, c.skill_hours || 0],
-          description: c.description || "",
-        });
-      });
-      Object.keys(liveMap).forEach((bId) => {
-        map[bId] = liveMap[bId];
-      });
-    }
     return map;
-  }, [liveCourses]);
+  }, [courses]);
 
   const filteredAndSorted = useMemo(() => {
     let result = [...records];
@@ -176,7 +151,7 @@ export default function BucketsPage({
         </div>
 
         <div className="admin-select-filter">
-          <select
+          <Select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
             className="admin-filter-select"
@@ -184,7 +159,7 @@ export default function BucketsPage({
             <option value="all">All Statuses</option>
             <option value="active">Active in Registration</option>
             <option value="inactive">Hidden / Inactive</option>
-          </select>
+          </Select>
         </div>
 
         <div className="admin-filter-meta">

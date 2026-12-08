@@ -1,6 +1,8 @@
 import { useState, useMemo, useEffect } from "react";
 import PageHeading from "../components/common/PageHeading";
-import { buckets as fallbackBuckets, initialSelections } from "../services/academicData";
+import { buckets as fallbackBuckets } from "../services/academicData";
+import { useAutoClear } from "../hooks/useAutoClear";
+import { request } from "../services/request";
 import {
   BookOpen,
   Check,
@@ -27,6 +29,7 @@ export default function Subjects({
   const [active, setActive] = useState(activeBucketId || "C0");
   const [showResetModal, setShowResetModal] = useState(false);
   const [resetStatus, setResetStatus] = useState("");
+  useAutoClear(resetStatus, () => setResetStatus(""));
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -62,11 +65,11 @@ export default function Subjects({
     if (!studentId) return;
     setLoading(true);
     Promise.all([
-      fetch(`/portal-api/student-eligible-buckets?studentId=${studentId}`).then((r) => r.json()),
-      fetch(`/portal-api/my-subjects?studentId=${studentId}`).then((r) => r.json()),
+      request(`student-eligible-buckets?studentId=${studentId}`),
+      request(`student-subjects?studentId=${studentId}`),
     ])
       .then(([bRes, sRes]) => {
-        if (bRes.ok && bRes.data && bRes.data.length > 0) {
+        if (bRes.data && bRes.data.length > 0) {
           setStudentBuckets(bRes.data);
           // If active is not in student buckets, set to first
           const targetActive = activeBucketId || active;
@@ -76,7 +79,7 @@ export default function Subjects({
             if (onBucketChange) onBucketChange(firstId);
           }
         }
-        if (sRes.ok && sRes.data) {
+        if (sRes.data) {
           setStudentSubjects(sRes.data);
         }
       })
@@ -169,7 +172,6 @@ export default function Subjects({
     setSelections({});
     setShowResetModal(false);
     setResetStatus("Course selections have been cleared. Please choose your courses.");
-    setTimeout(() => setResetStatus(""), 4000);
   };
 
   return (

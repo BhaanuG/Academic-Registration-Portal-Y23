@@ -7,7 +7,11 @@ build/
 # Environment variables
 .env*.local
 .env
+.env.*
 !.env.example
+atlas-credentials-*
+*.pem
+*.key
 next-env.d.ts
 *.tsbuildinfo
 *-debug.log*
@@ -30,3 +34,6 @@ logs/
 *.xls
 *.csv
 *.tsv
+
+# Local scratch data
+.data/

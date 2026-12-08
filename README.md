@@ -1,608 +1,343 @@
-<div align="center">
-
-<a href="https://github.com/BhaanuG/Academic-Registration-Portal-Y23">
-  <img src="public/assets/klef-logo.png" alt="KLEF University Logo" width="340" style="object-fit: contain;" />
-</a>
-
-# Academic Registration Portal (Y23 Batch)
-
-### Course Registration and Faculty Preference Platform
-**KLEF Deemed to be University (KL University)**  
-*Department of Computer Science & Engineering*
-
-<p align="center">
-  <b>Built by <a href="mailto:Bhaanugali@gmail.com">Bhaanu G (Bhaanu Gali)</a></b><br/>
-  <a href="mailto:Bhaanugali@gmail.com">Bhaanugali@gmail.com</a> &bull;
-  <a href="mailto:2400030952@kluniversity.in">2400030952@kluniversity.in</a> &bull;
-  <a href="https://github.com/BhaanuG/Academic-Registration-Portal-Y23">GitHub Repository</a>
-</p>
-
----
-
-<p align="center">
-  <img src="https://img.shields.io/badge/Active%20Students-1%2C159-blue?style=flat-square" alt="Students" />
-  <img src="https://img.shields.io/badge/Faculty%20Members-426-indigo?style=flat-square" alt="Faculty" />
-  <img src="https://img.shields.io/badge/Available%20Courses-102-orange?style=flat-square" alt="Courses" />
-  <img src="https://img.shields.io/badge/Next.js-16.4.6-black?style=flat-square&logo=next.js" alt="Next.js" />
-  <img src="https://img.shields.io/badge/React-19.3.1-61DAFB?style=flat-square&logo=react&logoColor=black" alt="React 19" />
-  <img src="https://img.shields.io/badge/Tailwind-v4.0-38BDF8?style=flat-square&logo=tailwindcss&logoColor=white" alt="Tailwind CSS" />
-  <img src="https://img.shields.io/badge/Database-SQLite%20%2B%20PostgreSQL-003B57?style=flat-square&logo=sqlite&logoColor=white" alt="SQLite and PostgreSQL" />
-</p>
-
-</div>
-
----
-
-## Table of Contents
-
-**Project Introduction**
-- [Project Overview](#project-overview)
-- [Objectives and Scope](#objectives-and-scope)
-
-**Platform Functionality**
-- [Student Registration Workflow](#student-registration-workflow)
-- [Core Capabilities](#core-capabilities)
-- [Cohort Metrics and Specialization Breakdown](#cohort-metrics-and-specialization-breakdown)
-- [Complete Page Address Map](#complete-page-address-map)
-
-**Architecture and Data**
-- [System Architecture](#system-architecture)
-- [Database Design and PII Protection](#database-design-and-pii-protection)
-
-**Technical Reference**
-- [API Reference](#api-reference)
-- [Authentication and Security](#authentication-and-security)
-- [Technology Stack](#technology-stack)
-- [Repository Structure](#repository-structure)
-
-**Development and Maintenance**
-- [Installation and Local Development](#installation-and-local-development)
-- [Environment Variables](#environment-variables)
-- [Testing, Formatting, and Build Verification](#testing-formatting-and-build-verification)
-- [Error Handling and Validation](#error-handling-and-validation)
-- [Known Limitations](#known-limitations)
-- [Author and Developer](#author-and-developer)
-- [Project Documentation and Guidelines](#project-documentation-and-guidelines)
-
----
-
-## Project Overview
-
-At KL University, over a thousand engineering students in the Y23 batch register each semester for core subjects, professional electives, open electives, and preferred faculty across lecture, practical, and skill components. Traditional university registration workflows often suffer from server bottlenecks during peak hours, lost form state when sessions expire, accidental cross-department section selections, and a lack of verifiable confirmation receipts.
-
-The **Academic Registration Portal (Y23)** is a full-stack Next.js application built to address these operational issues with a deterministic, auto-saving registration workflow. It serves two primary user groups: **students** completing their semester course and faculty preference registration, and **administrators** managing student records, curriculum buckets, and faculty allocations.
-
-At the core of the platform is a server-side eligibility engine (`src/lib/db/eligibilityEngine.js`) that maps each student's specialization to their assigned cohort cluster (`Cluster-1` for Sections `S1–S50`, `Cluster-2` for Sections `S51–S100`). Every course selection and faculty ranking is persisted immediately to a local SQLite database (`.data/academic_portal.sqlite`) via parameterized API handlers, while sensitive identity fields are stored in masked form locally and optionally retrieved from a private Supabase PostgreSQL pooler upon authenticated request.
-
-This project is built as a standalone academic registration system for the Y23 CSE-2 cohort dataset and is not an official university-wide ERP replacement.
-
----
-
-## Objectives and Scope
-
-| Objective | Problem Addressed | Implemented Mechanism | Primary Modules | Known Limitations |
-| :--- | :--- | :--- | :--- | :--- |
-| **Immediate Auto-Save Persistence** | Lost selections on browser refresh or timeout | Immediate `POST` persistence on every selection change (no offline queue or automatic retry) | `SubjectSelection.jsx`, `FacultyPreferences.jsx`, `route.js` | Requires active network connection to `/portal-api/[resource]` |
-| **Cohort Isolation** | Cross-department section clashes | Deterministic specialization-to-cluster mapping | `eligibilityEngine.js`, `optionSheetRules.json` | 1 student record is marked `UNVERIFIED` in the dataset |
-| **Structured Ranking** | Chaotic first-come, first-served faculty races | 1st, 2nd, and 3rd rank preferences per course & section | `FacultyPreferences.jsx`, `PreferenceSelect.jsx` | Collects preferences; final seat allotment is external |
-| **PII Minimization** | Exposure of Aadhaar, APAAR, and phone numbers | Masked values in SQLite; 7-second authenticated reveal | `MyProfile.jsx`, `supabaseClient.js`, `route.js` | Falls back to SQLite if `DATABASE_URL` is unset |
-| **Admin Governance** | Manual spreadsheet edits for cohort corrections | Dedicated admin console with CRUD and password reset | `src/portal/pages/admin/*`, `queries.js` | Single-instance SQLite concurrency |
-
----
-
-## Student Registration Workflow
-
-```
-[ Step 1: Login ] ──▶ [ Step 2: Overview ] ──▶ [ Step 3: Cluster Cohort ]
-ID + DOB / Password      Progress & counselor       Assigned to S1-S50 or S51-S100
-                                                               │
-                                                               ▼
-[ Step 6: Get Receipts ] ◀── [ Step 5: Faculty Rank ] ◀── [ Step 4: Pick Courses ]
-Download PDF & PNG proof     Rank 1st, 2nd, 3rd choices     Pick subjects across buckets
-```
-
-### Registration Lifecycle Sequence
-
-```mermaid
-sequenceDiagram
-    actor Student
-    participant UI as React Portal (PortalShell)
-    participant Auth as /portal-api/auth
-    participant API as /portal-api/[resource]
-    participant DB as SQLite / Supabase
-
-    Student->>UI: Enter 10-digit ID + DOB or Password
-    UI->>Auth: POST /portal-api/auth
-    Auth->>DB: Verify student & custom password
-    Auth-->>UI: Set HttpOnly klef_portal_session cookie
-    UI->>API: GET /portal-api/my-profile & my-buckets
-    API->>DB: Query student profile & eligible buckets
-    API-->>UI: Render Academic Overview & Cluster
-    Student->>UI: Select course in Bucket C0–C8
-    UI->>API: POST /portal-api/student-selections
-    API->>DB: Upsert student_subject_selections
-    Student->>UI: Rank 1st, 2nd, 3rd faculty choices
-    UI->>API: POST /portal-api/student-preferences
-    API->>DB: Upsert student_faculty_preferences
-    Student->>UI: Click Finalize & Download Receipt
-    UI->>API: POST /portal-api/finalize-preferences
-    API-->>UI: Render PDF / PNG receipt
-```
-
-### 1. Sign-In (`/KLEF/8-2/GBS.php`)
-- **Interaction**: Students enter their 10-digit University Registration Number (for example, `2300030001`) and authenticate using their registered Date of Birth from the calendar picker (`DatePicker.jsx`), or their custom password if they have configured one.
-- **Backend**: `POST /portal-api/auth` validates the 10-digit format (`/^\d{10}$/`), checks `student_custom_passwords` (Supabase or SQLite), and issues an HMAC-SHA256 signed `klef_portal_session` HttpOnly cookie valid for 8 hours.
-
-### 2. Academic Overview (`Academic-Overview.php`)
-- **Interaction**: Displays selected credits versus required semester credits, assigned faculty counselor details (name, employee ID, masked contact mobile, and email), and registration guidelines (`RegistrationGuidelinesModal.jsx`).
-- **Backend**: `GET /portal-api/my-profile` and `GET /portal-api/academic-audit-summary` return the student's profile and current selection counts.
-
-### 3. Cluster Confirmation (`Cluster-Selection.php`)
-- **Interaction**: Displays the student's specialization and locked cohort cluster:
-  - **Cluster 1 (Sections S1 to S50):** Cloud Architecture, Data Science, Software Engineering, DevOps, Cybersecurity, and related tracks.
-  - **Cluster 2 (Sections S51 to S100):** Artificial Intelligence, Machine Learning, Robotics, Autonomous Systems, and related tracks.
-- **Backend**: `eligibilityEngine.js` enforces cluster boundaries so students cannot select sections outside their cohort.
-
-### 4. Course Selection (`Subject-Selection.php`)
-- **Interaction**: Courses are organized into curricular buckets (`C0` Capstone Project, `C1–C2` Open Electives, `C3–C4` Professional Electives, `C5–C6` Practical Skills and Audit Courses). A live credit counter updates as subjects are selected.
-- **Backend**: `POST /portal-api/student-selections` immediately persists each bucket selection to `student_subject_selections`.
-
-### 5. Faculty Preference Ranking (`Faculty-Preferences.php`)
-- **Interaction**: For each selected course, students rank **1st, 2nd, and 3rd choice professors** for lectures. Selecting a lecture professor in a specific section (e.g., `S-58`) resolves the linked laboratory and tutorial instructors for that section so sub-preferences (`A`, `B`, `C`) can be ranked consistently.
-- **Backend**: `POST /portal-api/student-preferences` and `POST /portal-api/student-section-selections` persist rankings immediately.
-
-### 6. Review and Receipt Generation (`My-Preference.php`)
-- **Interaction**: Displays a consolidated summary of all chosen courses, sections, and faculty rankings, with options to finalize preferences and export proof:
-  - **Download PDF Directory** (`FacultyDirectory.jsx`): Uses `jspdf` and `jspdf-autotable`.
-  - **Download PNG Receipt** (`MyPreferences.jsx`): Uses `html-to-image`.
-
----
-
-## Core Capabilities
-
-- **Instant Auto-Save**: Every course and faculty selection triggers an immediate `POST` request to `/portal-api/[resource]`, eliminating lost progress on page reload.
-- **Cluster Eligibility Enforcement**: `eligibilityEngine.js` and `optionSheetRules.json` restrict course and section visibility to the student's assigned cluster.
-- **7-Second Authenticated PII Reveal**: On **My Profile** (`MyProfile.jsx`), Aadhaar, APAAR, Parent Contact, and Counselor Mobile numbers are displayed in masked form. Clicking the eye icon calls `POST /portal-api/reveal-student-credential`, displays the value for 7 seconds (`7000ms`), and automatically reverts to masked state without countdown badges.
-- **Administrator Console**: Staff can search all 1,159 students, inspect 426 faculty allocations, create/update/delete student records, reset student passwords back to Date of Birth, and inspect audit logs.
-
----
-
-## System Architecture
-
-The application uses **Next.js 16 (App Router)** as the server and API host, while rendering the interactive portal as a client-side **React 19** application mounted at `src/app/(frontend)/[...slug]/page.jsx`.
-
-**Why both Next.js App Router and React Router exist**: Next.js App Router handles server-side API routes (`/portal-api/*`), redirects (`/` and `/login` → `/KLEF/8-2/GBS.php`), and standalone production bundling. Inside the catch-all `[...slug]` page, **React Router (`react-router` v8.5.2)** resolves the legacy `.php`-style portal URLs (`/KLEF/8-2/{id}/{name}/Academic-Overview.php`, etc.) instantaneously on the client without full-page server round-trips.
-
-```mermaid
-flowchart LR
-    Browser["Student / Admin Browser\n(React 19 + PortalShell)"] -->|HTTPS / Cookies| NextRouter["Next.js App Router\n(/[...slug] & /portal-api/*)"]
-    NextRouter --> Auth["portal-auth.js\n(HMAC-SHA256 Session)"]
-    NextRouter --> Engine["eligibilityEngine.js\n(Cohort & Bucket Rules)"]
-    NextRouter --> Queries["queries.js\n(Parameterized SQL)"]
-    Queries --> SQLite[("Local SQLite\n.data/academic_portal.sqlite")]
-    Engine --> SQLite
-    NextRouter --> SupaClient["supabaseClient.js\n(Optional Pooler)"]
-    SupaClient -->|DATABASE_URL| Postgres[("Supabase PostgreSQL\nConfidential PII & Passwords")]
-```
-
-### Feature-to-Implementation Traceability
-
-| Feature | Frontend UI | API Route | Business Logic / DB Operation | Result |
-| :--- | :--- | :--- | :--- | :--- |
-| **Student Auth** | `Login.jsx` | `POST /portal-api/auth` | `safeCompare` + `signSessionToken` | Sets 8-hour `klef_portal_session` cookie |
-| **Cluster Assignment** | `ClusterSelection.jsx` | `GET /portal-api/my-profile` | `eligibilityEngine.getStudentProfile()` | Locks student to `Cluster-1` or `Cluster-2` |
-| **Bucket Eligibility** | `SubjectSelection.jsx` | `GET /portal-api/my-buckets` | `eligibilityEngine.getApplicableBuckets()` | Returns assigned buckets `C0`–`C8` |
-| **Course Selection** | `SubjectSelection.jsx` | `POST /portal-api/student-selections` | `academicDb.saveSubjectSelection()` | Upserts `student_subject_selections` |
-| **Faculty Ranking** | `FacultyPreferences.jsx` | `POST /portal-api/student-preferences` | `academicDb.saveFacultyPreference()` | Upserts `student_faculty_preferences` |
-| **Section Selection** | `FacultyPreferences.jsx` | `POST /portal-api/student-section-selections` | `academicDb.saveSectionSelection()` | Upserts `student_section_selections` |
-| **Finalization** | `MyPreferences.jsx` | `POST /portal-api/finalize-preferences` | `student_preference_finalizations` | Locks or reopens student preferences |
-| **PII Reveal** | `MyProfile.jsx` | `POST /portal-api/reveal-student-credential` | `supabaseClient.getStudentPrivateDetails()` | Returns unmasked PII for 7 seconds |
-| **Admin Management** | `StudentsPage.jsx` | `POST /portal-api/student-update` | `academicDb.updateStudentByAdmin()` | Updates `students` + logs `audit_logs` |
-
-### API Request Lifecycle
-
-```mermaid
-sequenceDiagram
-    participant Client as Portal Client
-    participant Route as /portal-api/[resource]/route.js
-    participant Auth as getPortalUser()
-    participant DB as SQLite / Supabase
-
-    Client->>Route: GET or POST /portal-api/{resource}
-    Route->>Auth: Verify klef_portal_session cookie
-    Auth-->>Route: currentUser (role, studentId) or null
-    Route->>Route: Enforce role & cross-student 403 checks
-    Route->>DB: Execute parameterized query
-    DB-->>Route: Return rows / mutation result
-    Route-->>Client: JSON { ok: true, data } or { ok: false, message }
-```
-
-### Eligibility Engine (`eligibilityEngine.js` & `optionSheetRules.json`)
-The server-side eligibility engine (`src/lib/db/eligibilityEngine.js`) enforces deterministic cohort boundaries:
-1. **Student & Cluster Resolution**: `getStudentProfile(studentId)` joins `students` with `clusters` on `cluster_id`, returning `cluster_name` and `cluster_range` (`S1–S50` or `S51–S100`). Unverified records (`cluster_id = 'UNVERIFIED'`) are preserved in the roster without silently reassigning them.
-2. **Bucket Assignment**: `getApplicableBuckets(studentId)` queries `student_assigned_buckets` joined with `buckets` (ordered by `sort_order`), returning each student's prescribed buckets (`C0`–`C8`) and mandatory flags.
-3. **Course & Section Filtering**: `getEligibleCourses(studentId, bucketId)` and `getStudentFacultyDirectory(studentId)` filter `faculty_allocations` by the student's assigned `cluster_id` and section range, ensuring cross-cluster sections are never exposed.
-
-### Administrator Console Capabilities
-- **Dashboard Statistics** (`DashboardPage.jsx`, `GET /portal-api/dashboard-stats`): Aggregates total students, faculty, allocations, and selection counts.
-- **Student Record Management** (`StudentsPage.jsx`, `GET /portal-api/students`, `POST /portal-api/student-create`, `student-update`, `student-delete`): Search, filter by cluster/residency, and edit student records.
-- **Faculty & Allocation Inspection** (`FacultyPage.jsx`, `GET /portal-api/faculty?view=allocations`): Inspects all 426 faculty members and 682 section allocations.
-- **Buckets & Course Catalog** (`BucketsPage.jsx`, `CoursesPage.jsx`): Displays and manages curricular buckets (`C0`–`C8`) and the 102-course catalog.
-- **Password Reset** (`ResetPasswordPage.jsx`, `POST /portal-api/student-reset-password`): Resets a student's custom password back to their registered Date of Birth.
-- **Audit Logs** (`GET /portal-api/audit-logs`): Queries `audit_logs` for administrative record changes.
-
----
-
-## Database Design and PII Protection
-
-### Dual-Database Architecture & Fallback Behavior
-1. **Local SQLite (`node:sqlite` / `DatabaseSync`)**: Initialized at `.data/academic_portal.sqlite` from `src/lib/db/schema.sql` via `src/lib/db/client.js`. It stores curriculum tables (`academic_terms`, `buckets`, `courses`, `faculty`, `sections`, `faculty_allocations`), selection tables (`student_subject_selections`, `student_faculty_preferences`, `student_section_selections`), and **masked** student records (`XXXX XXXX 4977`, `XXX-XXX-XXX-986`, `+91 987XX XX210`).
-2. **Optional Supabase PostgreSQL (`pg`)**: Configured via `DATABASE_URL` in `.env.local` and queried through `src/lib/db/supabaseClient.js`. When configured, `POST /portal-api/reveal-student-credential` queries Supabase for unmasked `aadhaar_number`, `apaar_number`, `mobile_number`, `parent_phone_number`, and `counselor_mobile`, as well as `student_custom_passwords`.
-3. **Fallback Behavior**: If `DATABASE_URL` is not configured or Supabase is unreachable, `reveal-student-credential` falls back to `academicDb.getStudent(studentId)` in SQLite, which returns the **masked** value stored in SQLite.
-
-### Curricular Buckets (`C0`–`C8`)
-
-All 9 curricular buckets are defined in the `buckets` table (`src/lib/db/schema.sql`) and assigned per student via `student_assigned_buckets`:
-
-| Bucket | Short Code | Actual Title | Credit Rules | Selection Rules |
-| :--- | :--- | :--- | :--- | :--- |
-| **`C0`** | `PRI` | Capstone Project-1 & Internships | Min `2`, Max `4` | Prescribed in `student_assigned_buckets` |
-| **`C1`** | `OE1` | Open Elective 1 | Min `2`, Max `4` | Multi-choice / Open Elective selection |
-| **`C2`** | `OE2` | Open Elective 2 | Min `2`, Max `4` | Multi-choice / Open Elective selection |
-| **`C3`** | `PE5` | Professional Elective 5 | Min `2`, Max `4` | Prescribed / Elective per specialization |
-| **`C4`** | `SCE` | Basic Science Elective | Min `2`, Max `4` | Prescribed science elective |
-| **`C5`** | `AUC-1` | Audit Course 1 (Indian Constitution) | Min `2`, Max `4` | Mandatory audit course |
-| **`C6`** | `AUC-2` | Audit Course 2 (Ecology & Environment / Human Values) | Min `2`, Max `4` | Mandatory audit course |
-| **`C7`** | `PE4` | Professional Elective 4 | Min `2`, Max `4` | Prescribed / Elective per specialization |
-| **`C8`** | `OE3` | Open Elective 3 (All Placed Students) | Min `2`, Max `4` | Assigned for placed students |
-
-### Core SQLite Schema Tables (`src/lib/db/schema.sql`)
-
-| Table | Primary Key | Key Foreign Keys & Constraints | Purpose |
-| :--- | :--- | :--- | :--- |
-| `academic_terms` | `id` | — | Academic year and semester metadata (`2026-27-EVEN`). |
-| `specializations` | `code` | — | Master list of specialization tracks and departments. |
-| `clusters` | `id` | — | Cohort definitions (`Cluster-1`: `S1–S50`, `Cluster-2`: `S51–S100`). |
-| `course_categories` | `code` | — | Course classifications (`PRI`, `OE1`, `OE2`, `PE4`, `PE5`, `SCIENCE`, `AUDIT`, `AUC`). |
-| `buckets` | `id` | — | Curricular buckets `C0` through `C8` with `min_credits` and `max_credits`. |
-| `courses` | `code` | `bucket_id` → `buckets(id)` | 102 courses with L-T-P-S hours and `components` JSON. |
-| `sections` | `id` | `cluster_id` | Section master (`S-1`, `S-52`, etc.) with `capacity`. |
-| `faculty` | `id` | — | 426 faculty records with designation, department, email, phone. |
-| `faculty_allocations` | `id` | `faculty_id`, `course_code`, `section_id`, `term_id`; `UNIQUE(course_code, section_id, component, sub_section, faculty_id)` | Maps faculty to course, section, and component (`L`, `T`, `P`, `S`). |
-| `students` | `id` | `student_id UNIQUE`, `university_email UNIQUE`, `cluster_id` → `clusters(id)` | 1,159 student records with masked PII in SQLite. |
-| `student_assigned_buckets` | `id` | `student_id`, `bucket_id`, `term_id` | Prescribed cohort matrix per student. |
-| `student_subject_selections` | `id` | `student_id`, `bucket_id`, `course_code`; `UNIQUE(student_id, bucket_id, term_id)` | Persisted student course selections. |
-| `student_faculty_preferences` | `id` | `student_id`; `UNIQUE(student_id, preference_key, term_id)` | Persisted 1st/2nd/3rd faculty preference rankings. |
-| `student_section_selections` | `id` | `student_id`, `bucket_id`, `course_code`; `UNIQUE(student_id, course_code, component, term_id)` | Selected parallel section and component choices. |
-| `student_preference_finalizations` | `id` | `student_id UNIQUE` | Tracks `FINALIZED`, `EDITABLE`, or `REOPENED` state. |
-| `administrators` | `id` | `username UNIQUE` | Administrator accounts and credentials. |
-
-Additional runtime tables (`student_custom_passwords` and `audit_logs`) are created and queried in `src/lib/db/queries.js`.
-
-### Entity Relationship Diagram
-
-```mermaid
-erDiagram
-    ACADEMIC_TERMS ||--o{ FACULTY_ALLOCATIONS : "schedules"
-    BUCKETS ||--o{ COURSES : "organizes"
-    COURSE_CATEGORIES ||--o{ COURSES : "classifies"
-    SPECIALIZATIONS ||--o{ CLUSTERS : "aligns"
-    SPECIALIZATIONS ||--o{ STUDENTS : "enrolls"
-    CLUSTERS ||--o{ SECTIONS : "groups"
-    CLUSTERS ||--o{ STUDENTS : "assigns"
-    COURSES ||--o{ FACULTY_ALLOCATIONS : "delivers"
-    COURSES ||--o{ STUDENT_SUBJECT_SELECTIONS : "selected_as"
-    FACULTY ||--o{ FACULTY_ALLOCATIONS : "teaches"
-    SECTIONS ||--o{ FACULTY_ALLOCATIONS : "bounds"
-    SECTIONS ||--o{ STUDENT_FACULTY_PREFERENCES : "chooses"
-    STUDENTS ||--o{ STUDENT_SUBJECT_SELECTIONS : "selects"
-    STUDENTS ||--o{ STUDENT_FACULTY_PREFERENCES : "ranks"
-```
-
-### Database Schema Breakdown
-
-| Primary Entity | Relational Link | Target Entity | Functional Purpose |
-| :--- | :---: | :--- | :--- |
-| **`ACADEMIC_TERMS`** | `schedules` | **`FACULTY_ALLOCATIONS`** | Ties teaching assignments to a specific academic term (e.g., `2026-27-EVEN`). |
-| **`BUCKETS`** | `organizes` | **`COURSES`** | Groups courses into curricular buckets (`C0` Capstone to `C8` Placed Electives). |
-| **`COURSE_CATEGORIES`** | `classifies` | **`COURSES`** | Categorizes course roles (Core, PE, OE, Audit, Project). |
-| **`SPECIALIZATIONS`** | `aligns` | **`CLUSTERS`** | Maps technology specializations into `Cluster-1` (S1–S50) or `Cluster-2` (S51–S100). |
-| **`SPECIALIZATIONS`** | `enrolls` | **`STUDENTS`** | Tracks each student's chosen academic discipline. |
-| **`CLUSTERS`** | `groups` | **`SECTIONS`** | Divides cohort sections into Cluster 1 (S1–S50) and Cluster 2 (S51–S100). |
-| **`CLUSTERS`** | `assigns` | **`STUDENTS`** | Restricts student course and faculty choices within their assigned cluster cohort. |
-| **`COURSES`** | `delivers` | **`FACULTY_ALLOCATIONS`** | Connects catalog courses to active institutional teaching assignments. |
-| **`COURSES`** | `selected_as` | **`STUDENT_SUBJECT_SELECTIONS`** | Stores the specific course chosen by a student within each academic bucket. |
-| **`FACULTY`** | `teaches` | **`FACULTY_ALLOCATIONS`** | Links 426 faculty members to their delivery components (Lecture, Lab, Skill). |
-| **`SECTIONS`** | `bounds` | **`FACULTY_ALLOCATIONS`** | Binds faculty teaching to specific classroom sections. |
-| **`SECTIONS`** | `chooses` | **`STUDENT_FACULTY_PREFERENCES`** | Captures the section anchor selected by a student for their faculty preferences. |
-| **`STUDENTS`** | `ranks` | **`STUDENT_FACULTY_PREFERENCES`** | Records student 1st, 2nd, and 3rd rank faculty preferences for each registered course. |
-
----
-
-## Cohort Metrics and Specialization Breakdown
-
-### Cohort Dataset Counts
-
-| Metric | Total Count | Scope |
-| :--- | :--- | :--- |
-| **Total Enrolled Students** | **1,159 Students** | Complete Y23 cohort roster in SQLite (`646` Cluster-1, `512` Cluster-2, `1` `UNVERIFIED`). |
-| **Total Teaching Faculty** | **426 Teachers** | Professors, associate professors, and lab mentors. |
-| **Classroom Allocations** | **682 Allocations** | Teaching assignments across lectures, practicals, and tutorials. |
-| **Total Courses Offered** | **102 Courses** | Core subjects and electives across buckets. |
-| **Curricular Buckets** | **9 Buckets (C0 to C8)** | Structured course groups required for degree completion. |
-| **Specialization Tracks** | **17 Disciplines** | Distributed across Cluster 1 and Cluster 2. |
-| **Section Groups** | **2 Clusters** | `Cluster 1` (Sections S1–S50: 646 students) and `Cluster 2` (Sections S51–S100: 512 students). |
-
-### Cluster 1 (Sections S1 through S50 — 646 Students)
-
-| Specialization | Students | Cluster |
-| :--- | :---: | :--- |
-| Data Science and Big Data Analytics | 87 | Cluster 1 |
-| Cyber Security and Blockchain Technology | 128 | Cluster 1 |
-| Data Engineering for AI | 95 | Cluster 1 |
-| Software Modelling and DevOps | 87 | Cluster 1 |
-| Cloud Native Software Engineering | 62 | Cluster 1 |
-| Cloud Infrastructure Design and Engineering | 57 | Cluster 1 |
-| Distributed Ledger Analytics | 36 | Cluster 1 |
-| Cloud and Edge Computing | 30 | Cluster 1 |
-| Social and Digital Media Analytics | 26 | Cluster 1 |
-| Blockchain Engineering for Web3 | 23 | Cluster 1 |
-| Game Development and UX Design | 15 | Cluster 1 |
-
-### Cluster 2 (Sections S51 through S100 — 512 Students)
-
-| Specialization | Students | Cluster |
-| :--- | :---: | :--- |
-| AI for Computational Intelligence | 191 | Cluster 2 |
-| AI Systems for Visual Intelligence | 171 | Cluster 2 |
-| AI-Driven Language Technologies | 124 | Cluster 2 |
-| AI-Driven Edge Architectures and Applications | 13 | Cluster 2 |
-| AI and Autonomous Systems | 9 | Cluster 2 |
-| Robotics and Automation | 4 | Cluster 2 |
-
----
-
-## Complete Page Address Map
-
-### Authentication
-| View | Web Address | Purpose |
-| :--- | :--- | :--- |
-| **Sign-In** | `/KLEF/8-2/GBS.php` | Student login (ID + DOB or password) and admin login |
-| **Reset Password** | `/reset-password.php` (`/reset-password`) | Password reset page |
-
-### Student Portal
-| View | Web Address | Purpose |
-| :--- | :--- | :--- |
-| **Dashboard** | `/KLEF/8-2/{id}/{name}/Academic-Overview.php` | Progress, credit summary, and counselor info |
-| **Cluster** | `/KLEF/8-2/{id}/{name}/Cluster-Selection.php` | View specialization cohort (Cluster 1 or 2) |
-| **Courses** | `/KLEF/8-2/{id}/{name}/Subject-Selection.php` | Select subjects across curricular buckets |
-| **Faculty** | `/KLEF/8-2/{id}/{name}/Faculty-Preferences.php` | Rank 1st, 2nd, and 3rd choice professors |
-| **Directory** | `/KLEF/8-2/{id}/{name}/Faculty-Directory.php` | Searchable staff directory with PDF download |
-| **Summary** | `/KLEF/8-2/{id}/{name}/My-Preference.php` | Final review grid with PNG proof download |
-| **Profile** | `/KLEF/8-2/{id}/{name}/My-Profile.php` | Personal info, masked PII reveal, and password management |
-
-### Administrator Console
-| View | Web Address | Purpose |
-| :--- | :--- | :--- |
-| **Admin** | `/KLEF/8-2/Admin/G-Bhaanu-Sai/Dashboard.php` | Overall registration stats and quick actions |
-| **Students** | `/KLEF/8-2/Admin/G-Bhaanu-Sai/Students.php` | Search, create, edit, and reset passwords for 1,159 students |
-| **Teachers** | `/KLEF/8-2/Admin/G-Bhaanu-Sai/Faculty.php` | Search and inspect 426 faculty assignments |
-| **Buckets** | `/KLEF/8-2/Admin/G-Bhaanu-Sai/Buckets.php` | Configure academic bucket rules |
-| **Catalog** | `/KLEF/8-2/Admin/G-Bhaanu-Sai/Courses.php` | View all 102 curriculum courses |
-| **Reset Password** | `/KLEF/8-2/Admin/G-Bhaanu-Sai/ResetPassword.php` | Reset student passwords to Date of Birth |
-| **Admin Profile** | `/KLEF/8-2/Admin/G-Bhaanu-Sai/Profile.php` | Administrator profile and password management |
-
-### Developer Information
-| View | Web Address | Purpose |
-| :--- | :--- | :--- |
-| **About Me** | `/KLEF/8-2/Developer/G-Bhaanu-Sai.php` | Developer portfolio and bio |
-
----
-
-## API Reference
-
-### Authentication (`/portal-api/auth`)
-- **`GET /portal-api/auth`**: Returns `{ ok: true, user }` for the active `klef_portal_session` cookie, or `401` if unauthenticated.
-- **`POST /portal-api/auth`**: Accepts `{ username, password }`. Validates 10-digit ID, verifies student DOB/custom password or admin credentials (`ADMIN_ID` / `ADMIN_PASSWORD`), and sets an 8-hour HttpOnly cookie.
-- **`DELETE /portal-api/auth`**: Clears the active session cookie.
-
-### Academic Catalog (`GET /portal-api/[resource]`)
-| Endpoint | Query Parameters | Purpose |
-| :--- | :--- | :--- |
-| `GET /portal-api/clusters` | — | Returns all cluster definitions. |
-| `GET /portal-api/specializations` | — | Returns all specialization tracks. |
-| `GET /portal-api/buckets` | — | Returns curricular buckets (`C0`–`C8`). |
-| `GET /portal-api/courses` | `bucketId`, `category`, `isCrt`, `search` | Returns filtered course catalog. |
-| `GET /portal-api/course-details` | `code` (required) | Returns detailed metadata for a course. |
-| `GET /portal-api/faculty` | `studentId`, `search`, `view=allocations` | Returns faculty list, student directory, or 682 allocations. |
-| `GET /portal-api/allocations` | `courseCode` (required), `clusterId`, `component`, `sectionId` | Returns teaching allocations for a course. |
-
-### Student Profile & Eligibility (`GET /portal-api/[resource]`)
-| Endpoint | Auth / Isolation | Purpose |
-| :--- | :--- | :--- |
-| `GET /portal-api/student-profile`, `my-profile` | Student (self) / Admin (`403` on cross-student) | Returns student profile and cluster assignment. |
-| `GET /portal-api/student-subjects`, `my-subjects` | Student (self) / Admin | Returns student's academic subjects. |
-| `GET /portal-api/student-eligible-buckets`, `my-buckets` | Student (self) / Admin | Returns eligible curricular buckets. |
-| `GET /portal-api/student-eligible-courses`, `my-electives` | Student (self) / Admin | Returns eligible courses for the student. |
-| `GET /portal-api/my-faculty`, `my-sections`, `academic-audit-summary` | Student (self) / Admin | Returns eligible faculty, sections, and credit audit summary. |
-
-### Course Selection & Faculty Preferences (`POST /portal-api/[resource]`)
-- `POST /portal-api/student-selections` / `delete-subject-selection`
-- `POST /portal-api/student-preferences` / `delete-faculty-preference`
-- `POST /portal-api/student-section-selections`
-- `POST /portal-api/finalize-preferences` / `reopen-preferences`
-
-### PII Reveal & Password Management (`POST /portal-api/[resource]`)
-- `POST /portal-api/reveal-student-credential`: Accepts `{ studentId, field }` (`aadhaar`, `apaar`, `parent_phone`, `counselor_mobile`, `mobile`). Enforces self-only access for students (`403` otherwise) and returns `{ ok: true, field, value }`.
-- `POST /portal-api/student-password-status` / `student-set-password` / `student-reset-password`
-
-### Administrator Operations (`/portal-api/[resource]`)
-- `GET /portal-api/students`, `dashboard-stats`, `audit-logs` (returns `403` for student sessions).
-- `POST /portal-api/student-create`, `student-update`, `student-delete`, `admin-change-password`.
-
----
-
-## Authentication and Security
-
-- **Signed Session Tokens (Server-Side, 8-Hour Expiration)**: `src/lib/portal-auth.js` signs session payloads with HMAC-SHA256 (`SESSION_SECRET`) and verifies signatures using `crypto.timingSafeEqual`. `POST /portal-api/auth` sets the `klef_portal_session` HttpOnly cookie with `maxAge: 28800` (8 hours) and `exp: Date.now() + 28800000`.
-- **Cross-Student Isolation (Server-Side)**: Student sessions are bound to their authenticated `studentId`; requests for another student's profile, selections, or credentials return `403`.
-- **Inactivity & Cross-Tab Enforcement (Client-Side)**: `PortalShell.jsx` enforces a 300-minute (5-hour) client-side student inactivity timeout (`isStudentTimedOut()`) and logs out duplicate student sessions across browser tabs via `klef-active-browser-student` in `localStorage`.
-- **Parameterized SQL**: All SQLite queries in `src/lib/db/queries.js` and PostgreSQL queries in `src/lib/db/supabaseClient.js` use parameterized bindings.
-
----
-
-## Technology Stack
-
-| Technology | Version (`package.json`) | Purpose in Project |
-| :--- | :--- | :--- |
-| **Next.js** | `^16.4.6` | App Router, Turbopack dev/build, standalone server output, and `/portal-api/*` route handlers. |
-| **React / React DOM** | `19.3.1` | Component rendering for student and admin portals. |
-| **React Router** | `^8.5.2` | Client-side `.php` route matching in `src/portal/app/routes.jsx`. |
-| **Tailwind CSS** | `^4.0.0` | Utility styling and responsive layout rules alongside modular CSS files. |
-| **Node SQLite (`node:sqlite`)** | Built-in (`DatabaseSync`) | Fast local relational database for curriculum, allocations, and masked student records. |
-| **PostgreSQL (`pg`)** | `^8.23.1` | Optional Supabase connection pooler for unmasked student PII and custom passwords. |
-| **jsPDF & jspdf-autotable** | `^4.2.1` / `^5.0.9` | Client-side PDF generation for the Faculty Directory. |
-| **html-to-image** | `1.11.13` | Client-side PNG receipt generation on My Preference. |
-| **Lucide React** | `^0.468.0` | UI iconography across navigation, modals, and status badges. |
-| **oxfmt** | `^0.73.0` | Code formatting via `npm run format`. |
-
----
-
-## Repository Structure
-
-```text
-Academic-Registration-Portal-Y23/
-├── public/
-│   ├── assets/klef-logo.png          # Official KL University emblem
-│   └── favicon.png                   # Browser tab icon
-├── src/
-│   ├── app/(frontend)/
-│   │   ├── [...slug]/page.jsx        # Catch-all App Router entry point
-│   │   ├── portal-api/               # Auth and unified [resource] API handlers
-│   │   ├── styles/                   # Per-page and responsive CSS modules
-│   │   ├── layout.jsx                # Root HTML layout
-│   │   └── styles.css                # Global theme tokens and base styles
-│   ├── lib/
-│   │   ├── db/
-│   │   │   ├── client.js             # SQLite initialization and seeding
-│   │   │   ├── eligibilityEngine.js  # Cluster, bucket, and faculty matching logic
-│   │   │   ├── optionSheetRules.json # Department section boundaries
-│   │   │   ├── queries.js            # Parameterized SQLite queries
-│   │   │   ├── schema.sql            # SQLite table and index definitions
-│   │   │   └── supabaseClient.js     # Optional Supabase PostgreSQL pooler
-│   │   └── portal-auth.js            # HMAC-SHA256 session signing and verification
-│   └── portal/
-│       ├── app/                      # App.jsx and routes.jsx
-│       ├── components/               # Reusable layout, academic, and common UI
-│       ├── pages/                    # Student pages and admin/ sub-pages
-│       └── services/                 # Client API wrappers and roster helpers
-├── docs/                             # Governance, accessibility, security, and license
-├── next.config.mjs                   # Next.js configuration (standalone, redirects)
-├── package.json                      # Dependencies and npm scripts
-└── .env.example                      # Environment variable template
-```
-
----
-
-## Installation and Local Development
-
-### Prerequisites
-- **Node.js**: `v22.x` or `v24.x` LTS (required for built-in `node:sqlite`)
-- **npm**: `v10.x` or higher
-- **Git**: `v2.x` (with Git LFS if pulling `.data/academic_portal.sqlite`)
-
-### Setup Steps
+# KLEF Academic Registration Portal (Y23 · CSE-2)
+
+A planning portal for the Y23 batch of **CSE-2, Koneru Lakshmaiah Education Foundation (KL University)**. It is in **Fourth Year · Semester 8 (2026–27 EVEN)**. Students see the courses assigned to them, choose their electives and rank the lecturers they would like, and the department sees everyone's choices in one place **before the official registration in ERP**.
+
+> This portal does not register anyone. The real registration happens in the university ERP. What students choose here is a projection they can refer to when ERP opens.
+
+**Live portal:** <https://y23cse2registrations.klef.me/4-2/GBS.php>
+**Repository:** <https://github.com/BhaanuG/Academic-Registration-Portal-Y23>
+
+## Documents
+
+| Read this | For |
+| --- | --- |
+| [Student guide](docs/STUDENT_GUIDE.md) | Signing in, changing the password, making and finalizing choices |
+| [Administrator guide](docs/ADMIN_GUIDE.md) | Students, clusters, faculty allocations, courses, imports, exports and passwords |
+| [Architecture](docs/ARCHITECTURE.md) | How the parts fit together, and a map of the source code |
+| [Logic](docs/LOGIC.md) | Every rule: passwords, buckets and electives, sections, saving, import and export |
+| [Design](docs/DESIGN.md) | Colours, type, layout, screen sizes and components |
+| [API reference](docs/API.md) | Every endpoint, who may call it and what it returns |
+| [Database](docs/DATABASE.md) | Every collection and field |
+| [Deployment](docs/DEPLOYMENT.md) | Vercel, MongoDB Atlas, environment variables, data scripts, problems and fixes |
+| [Testing](docs/TESTING.md) | Running the tests and what they cover |
+| [Contributing](docs/CONTRIBUTING.md) | Setting up, conventions and pull requests |
+| [Security policy](docs/SECURITY.md) | How accounts and data are protected, and reporting a problem |
+| [Accessibility](docs/ACCESSIBILITY.md) | What is supported and known gaps |
+| [Code of conduct](docs/CODE_OF_CONDUCT.md) | How we treat each other |
+| [License](docs/LICENSE) | MIT |
+
+## What it does
+
+### For students
+
+| Page | What it is for |
+| --- | --- |
+| Academic Overview | Enrolment details, the faculty counsellor, buckets and courses |
+| Cluster Selection | Shows the student's cluster and section range. It cannot be changed. |
+| Course Selection | One course, or *None of the above*, for each bucket. Prescribed courses are shown as they are; electives list the options assigned to the student. The credit total is shown against 25. |
+| Faculty Preferences | Three lecturers in order for the main component of each course, then a ranking under each of them for the other components |
+| Faculty Directory | Who teaches the student's courses, with search and filters. PDFs of the student's own list or the entire directory. |
+| My Preference | All choices on one page, with a PNG download, and **Finalize** / **Reopen** |
+| My Profile | Personal details (Aadhaar and APAAR masked, revealed on request) and changing the password |
+
+Choices save by themselves. If the portal is open in two tabs, an older tab cannot overwrite newer choices. If a chosen course or lecturer is later removed, that choice becomes *pending* and the student chooses again.
+
+### For administrators
+
+| Page | What it is for |
+| --- | --- |
+| Dashboard | Totals and breakdowns, recently updated students, quick actions, bulk export and import, import history |
+| Students List, Faculty List, Course Buckets, Course Catalog | Search, filter, add, edit and delete records |
+| Reset Password | Put a student back on their first password, or look up a student's sign-in details with *Login with Student ID* |
+| Admin Accounts | Add, edit, reset and remove administrators |
+| My Profile | The admin's own details and password |
+
+### What is specific to Y23
+
+- **Assigned buckets and courses.** Each student has their own assignments. The eligibility engine (`src/lib/academic.js`) works out which buckets they have, which courses they may pick, and which sections and lecturers apply.
+- **Option sheet.** `src/lib/optionSheetRules.json` gives the prescribed sections for each of the 29 specializations, and for CRT, Non-CRT and placed students.
+- **Clusters.** Cluster 1 is sections S1–S50 and Cluster 2 is S51–S100. A student whose cluster is still *pending institutional verification* can read every page but cannot save a choice.
+- **Faculty allocations** by course, section and component. A single section shows its lecturers as confirmed; a range shows them as options.
+- **Finalize and reopen.** A finalized registration refuses changes until it is reopened.
+- **Privacy.** Aadhaar and APAAR are stored in full and shown as their last four digits. The full number is revealed only to the student or an administrator.
+
+## Technology
+
+| Part | Used |
+| --- | --- |
+| Framework | [Next.js 16](https://nextjs.org) (App Router) and React 19 |
+| Pages inside the portal | React Router 8, as a single-page app |
+| Styling | Tailwind CSS 4 and the portal's own stylesheets |
+| Icons | Lucide |
+| Database | MongoDB Atlas, with the official `mongodb` driver |
+| Sign-in | Signed `httpOnly` cookies and scrypt password hashes, using Node's built-in `crypto` |
+| Downloads | jsPDF with jspdf-autotable (PDF) and html-to-image (PNG); CSV needs no library |
+| Hosting | Vercel and MongoDB Atlas (see [Deployment](docs/DEPLOYMENT.md)) |
+
+## Run it on your computer
+
+You need **Node.js 20.9 or newer** (the project's `.mise.toml` pins 24.22.1) and a MongoDB database: a free Atlas cluster, or MongoDB installed locally.
 
 ```bash
-# 1. Clone the repository
 git clone https://github.com/BhaanuG/Academic-Registration-Portal-Y23.git
 cd Academic-Registration-Portal-Y23
-
-# 2. Create your local environment file
-cp .env.example .env.local
-
-# 3. Install dependencies
 npm install
-
-# 4. Start the development server
-npm run dev
+cp .env.example .env      # then fill it in
+npm run dev               # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) in your browser (it automatically redirects to `/KLEF/8-2/GBS.php`).
+| Variable | Needed | What it is |
+| --- | --- | --- |
+| `MONGODB_URI` | Yes | The connection string from Atlas. **No quotes around it in Vercel.** |
+| `MONGODB_DB` | No | Database name. Default: `academic_registration` |
+| `SESSION_SECRET` | Yes | At least 32 random characters: `openssl rand -hex 32` |
+| `DATABASE_URL` | No | Only for `scripts/import-supabase.mjs`, the one-time copy from the old Supabase database |
 
----
+An empty database has no accounts. [Deployment](docs/DEPLOYMENT.md#the-first-administrator) shows how to create the first administrator. Use invented data while developing, never real student records.
 
-## Environment Variables
+### Commands
 
-| Variable | Purpose | Required | Example |
-| :--- | :--- | :---: | :--- |
-| `PORT` | Local HTTP server port | No | `3000` |
-| `NEXT_PUBLIC_SITE_URL` | Public base URL for the portal | No | `http://localhost:3000` |
-| `NODE_ENV` | Runtime environment mode | No | `development` |
-| `ADMIN_ID` | Administrator login username | Yes (for Admin) | `8897337687` |
-| `ADMIN_PASSWORD` | Administrator login password | Yes (for Admin) | `your_secure_admin_password_here` |
-| `SESSION_SECRET` | HMAC-SHA256 key for signing session cookies | Recommended | `your_random_32_byte_secret` |
-| `DATABASE_URL` | Supabase PostgreSQL pooler URI for confidential PII | No | `postgresql://postgres.your-project-ref:your-password@aws-0-region.pooler.supabase.com:5432/postgres` |
-| `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL | No | `https://your-project-ref.supabase.co` |
+| Command | What it does |
+| --- | --- |
+| `npm run dev` | Development server |
+| `npm run build` | Production build |
+| `npm start` | Runs the production build |
+| `npm test` | 29 API and engine tests against a temporary database ([details](docs/TESTING.md)) |
+| `npm run format` | Formats the code |
+| `npm run count` | Updates the counts at the end of this page |
+| `npm run import-supabase` | One-time copy of private details from the old Supabase database |
+| `node --env-file=.env scripts/fold-registrations.mjs --write` | Folds the three older per-row tables into one registration per student |
+| `node --env-file=.env scripts/reset-admin.mjs <admin ID>` | New password for an administrator who is locked out |
 
----
+## Project layout
 
-## Testing, Formatting, and Build Verification
+```text
+├── docs/                     Documentation
+├── public/                   Logos, icon and the preview image for shared links
+├── scripts/                  Data scripts, administrator password reset, code counts
+├── src/
+│   ├── app/(frontend)/       Next.js: page shell, stylesheets and the API
+│   │   └── portal-api/       auth/route.js and [resource]/route.js
+│   ├── lib/                  Server code: database, sessions, passwords, rate limits, eligibility, validation
+│   └── portal/               The portal itself
+│       ├── app/              Routes
+│       ├── components/       Shared parts: dropdowns, dialogs, header, footer
+│       ├── context/          Who is signed in
+│       ├── hooks/            Messages and lookups
+│       ├── pages/            Student pages, sign-in, and admin pages in pages/admin/
+│       ├── services/         Loading and saving data, downloads
+│       └── utils/            Addresses and validation rules
+└── tests/                    API and engine tests, with a snapshot of the engine's output
+```
 
-| Command | Purpose |
-| :--- | :--- |
-| `npm run dev` | Starts the Next.js development server. |
-| `npm run build` | Compiles the production Next.js bundle (`next build` with `output: 'standalone'`). |
-| `npm run start` | Runs the compiled production server. |
-| `npm run format` | Formats source files using `oxfmt`. |
+[Architecture](docs/ARCHITECTURE.md#source-map) describes the files one by one.
 
-> **Note**: No automated unit or end-to-end test runner is currently configured in `package.json`. Production readiness is verified via `npm run build` and manual browser verification.
+## Security in short
 
----
+- Every page of data needs a signed-in account, and every action is checked on the server.
+- Passwords are stored as salted scrypt hashes. **Administrators can also see the password a student chose**, from a separate encrypted copy; students are told so where they change it. A student's first password is their mobile number until they change it.
+- Sign-ins and requests are limited per account and per network. Writes from other websites are refused.
+- Student data never belongs in this repository.
 
-## Error Handling and Validation
+Found a problem? Please report it [privately](docs/SECURITY.md#reporting-a-problem), not as a public issue.
 
-- **Invalid Login Credentials**: `POST /portal-api/auth` validates that `username` matches `/^\d{10}$/` and returns `400` on malformed input or `401` on incorrect credentials.
-- **Expired or Missing Sessions**: `verifySessionToken()` in `src/lib/portal-auth.js` checks HMAC-SHA256 signatures with `crypto.timingSafeEqual` and rejects expired `exp` timestamps.
-- **Cross-Student & Admin Authorization**: `/portal-api/[resource]` returns `403` when a student session requests another student's profile, selections, or credentials, or accesses admin-only resources (`/portal-api/students`, `dashboard-stats`, `audit-logs`).
-- **Database Connection Fallback**: If `DATABASE_URL` is missing or Supabase PostgreSQL times out, `src/lib/db/supabaseClient.js` logs a warning and returns `null`, allowing `/portal-api/reveal-student-credential` to fall back to masked SQLite data without crashing.
+## Codebase Granular Character, Word, File & Line Counts
 
----
+Counted by `npm run count`. Words are separated by spaces or line breaks; characters include both.
 
-## Known Limitations
+<!-- counts:start -->
 
-- **No Automated Test Suite**: `package.json` does not include a unit or E2E test script; regressions must be checked via `npm run build` and manual testing.
-- **SQLite Concurrency**: Local persistence uses `node:sqlite` (`DatabaseSync`), which is suited for single-instance deployments rather than multi-region serverless writes.
-- **TypeScript Build Errors Ignored**: `next.config.mjs` sets `typescript.ignoreBuildErrors: true`.
+**144 files** are tracked besides this README: 140 text files and 4 images.
 
----
+| Total | Files | Lines | Words | Characters |
+| --- | ---: | ---: | ---: | ---: |
+| All text files | 140 | 49,768 | 136,341 | 1,516,631 |
+| Without the generated `package-lock.json` | 139 | 46,650 | 130,813 | 1,410,016 |
 
-## Author and Developer
+### By area
 
-<table align="center">
-  <tr>
-    <td align="center">
-      <a href="https://github.com/BhaanuG">
-        <img src="https://github.com/BhaanuG.png" width="115px;" alt="Bhaanu Gali" style="border-radius: 50%; box-shadow: 0 4px 12px rgba(0,0,0,0.15);" /><br /><br />
-        <b>Bhaanu G (Bhaanu Gali)</b>
-      </a><br />
-      Lead Developer & Systems Architect<br />
-      <a href="mailto:Bhaanugali@gmail.com">Bhaanugali@gmail.com</a> &bull;
-      <a href="mailto:2400030952@kluniversity.in">2400030952@kluniversity.in</a>
-    </td>
-  </tr>
-</table>
+| Area | Files | Lines | Words | Characters |
+| --- | ---: | ---: | ---: | ---: |
+| Pages and components (`src/portal`) | 50 | 9,705 | 31,095 | 445,790 |
+| Styles (`src/app/**/*.css`) | 23 | 14,299 | 29,401 | 290,476 |
+| API and page shell (`src/app`) | 8 | 951 | 5,031 | 42,902 |
+| Server library (`src/lib`) | 9 | 2,037 | 7,726 | 73,568 |
+| Tests (`tests`) | 10 | 17,570 | 40,983 | 445,332 |
+| Scripts (`scripts`) | 4 | 219 | 1,187 | 10,323 |
+| Documentation (`docs`) | 14 | 1,457 | 14,122 | 87,664 |
+| `package-lock.json` (generated) | 1 | 3,118 | 5,528 | 106,615 |
+| Configuration and other | 21 | 412 | 1,268 | 13,961 |
 
-<p align="center">
-  Developed for and maintained under the academic governance of <b>Koneru Lakshmaiah Education Foundation (KLEF Deemed-to-be University)</b>.
-</p>
+### By file type
 
----
+| Type | Files | Lines | Words | Characters |
+| --- | ---: | ---: | ---: | ---: |
+| `.jsx` | 42 | 8,981 | 27,060 | 349,930 |
+| `.js` | 26 | 2,979 | 15,403 | 193,716 |
+| `.css` | 23 | 14,299 | 29,401 | 290,476 |
+| `.mjs` | 14 | 1,418 | 8,837 | 83,510 |
+| `.md` | 13 | 1,436 | 13,946 | 86,544 |
+| `.json` | 10 | 20,396 | 40,590 | 501,171 |
+| `no extension` | 10 | 243 | 1,040 | 10,754 |
+| `.example` | 1 | 13 | 57 | 482 |
+| `.toml` | 1 | 3 | 7 | 48 |
 
-## Project Documentation and Guidelines
+<details>
+<summary><strong>Every file</strong></summary>
 
-- **[docs/LICENSE](docs/LICENSE)**: Legal terms under the MIT Open Source License.
-- **[docs/CONTRIBUTING.md](docs/CONTRIBUTING.md)**: Rules and workflow for contributing to this repository.
-- **[docs/CODE_OF_CONDUCT.md](docs/CODE_OF_CONDUCT.md)**: Community standards and reporting guidelines.
-- **[docs/SECURITY.md](docs/SECURITY.md)**: How to privately report security concerns.
-- **[docs/ACCESSIBILITY.md](docs/ACCESSIBILITY.md)**: Commitment to WCAG 2.1 AA accessibility standards.
+| File | Lines | Words | Characters |
+| --- | ---: | ---: | ---: |
+| `.env.example` | 13 | 57 | 482 |
+| `.figma/make/analyze-routes` | 4 | 9 | 70 |
+| `.figma/make/deploy` | 6 | 15 | 117 |
+| `.figma/make/deploy-preview` | 6 | 15 | 125 |
+| `.figma/make/deploy.json` | 3 | 4 | 37 |
+| `.figma/make/dev` | 14 | 113 | 723 |
+| `.figma/make/dev.json` | 9 | 11 | 114 |
+| `.figma/make/format` | 4 | 10 | 63 |
+| `.figma/make/install` | 4 | 8 | 73 |
+| `.figma/make/langserver` | 3 | 11 | 106 |
+| `.figma/make/site.json` | 1 | 1 | 3 |
+| `.figma/make/template-transition.json` | 6 | 10 | 205 |
+| `.gitattributes` | 146 | 600 | 7,728 |
+| `.gitignore` | 35 | 83 | 629 |
+| `.mise.toml` | 3 | 7 | 48 |
+| `docs/ACCESSIBILITY.md` | 32 | 369 | 2,093 |
+| `docs/ADMIN_GUIDE.md` | 117 | 1,147 | 6,587 |
+| `docs/API.md` | 189 | 1,591 | 9,894 |
+| `docs/ARCHITECTURE.md` | 131 | 1,198 | 8,433 |
+| `docs/CODE_OF_CONDUCT.md` | 47 | 354 | 2,199 |
+| `docs/CONTRIBUTING.md` | 44 | 404 | 2,637 |
+| `docs/DATABASE.md` | 147 | 1,205 | 7,502 |
+| `docs/DEPLOYMENT.md` | 121 | 978 | 6,554 |
+| `docs/DESIGN.md` | 134 | 1,240 | 7,705 |
+| `docs/LICENSE` | 21 | 176 | 1,120 |
+| `docs/LOGIC.md` | 298 | 3,299 | 19,782 |
+| `docs/SECURITY.md` | 75 | 966 | 5,860 |
+| `docs/STUDENT_GUIDE.md` | 50 | 578 | 3,566 |
+| `docs/TESTING.md` | 51 | 617 | 3,732 |
+| `jsconfig.json` | 11 | 21 | 215 |
+| `next.config.mjs` | 54 | 120 | 1,192 |
+| `oxfmt.config.js` | 8 | 16 | 161 |
+| `package-lock.json` | 3,118 | 5,528 | 106,615 |
+| `package.json` | 39 | 82 | 1,035 |
+| `postcss.config.mjs` | 8 | 17 | 144 |
+| `scripts/count-code.mjs` | 77 | 438 | 3,619 |
+| `scripts/fold-registrations.mjs` | 91 | 407 | 3,855 |
+| `scripts/import-supabase.mjs` | 35 | 256 | 2,146 |
+| `scripts/reset-admin.mjs` | 16 | 86 | 703 |
+| `src/app/(frontend)/.figma/make/[asset]/route.js` | 34 | 98 | 883 |
+| `src/app/(frontend)/PortalMount.jsx` | 7 | 15 | 121 |
+| `src/app/(frontend)/[...slug]/page.jsx` | 5 | 13 | 113 |
+| `src/app/(frontend)/layout.jsx` | 103 | 247 | 3,139 |
+| `src/app/(frontend)/not-found.jsx` | 18 | 59 | 591 |
+| `src/app/(frontend)/page.jsx` | 5 | 13 | 105 |
+| `src/app/(frontend)/portal-api/[resource]/route.js` | 659 | 3,896 | 32,247 |
+| `src/app/(frontend)/portal-api/auth/route.js` | 120 | 690 | 5,703 |
+| `src/app/(frontend)/styles.css` | 6,142 | 11,601 | 110,199 |
+| `src/app/(frontend)/styles/academic-overview.css` | 204 | 532 | 5,014 |
+| `src/app/(frontend)/styles/admin-dashboard.css` | 211 | 551 | 5,660 |
+| `src/app/(frontend)/styles/admin-faculty-buckets.css` | 55 | 103 | 1,295 |
+| `src/app/(frontend)/styles/admin-profile.css` | 356 | 636 | 6,599 |
+| `src/app/(frontend)/styles/admin-reset-password.css` | 552 | 1,007 | 10,472 |
+| `src/app/(frontend)/styles/admin-shell.css` | 780 | 1,648 | 16,878 |
+| `src/app/(frontend)/styles/admin-students.css` | 546 | 1,045 | 10,792 |
+| `src/app/(frontend)/styles/admin-y24.css` | 49 | 115 | 1,092 |
+| `src/app/(frontend)/styles/clean-popup-modal.css` | 313 | 853 | 8,223 |
+| `src/app/(frontend)/styles/cluster-selection.css` | 327 | 725 | 6,515 |
+| `src/app/(frontend)/styles/developer-page.css` | 390 | 992 | 8,938 |
+| `src/app/(frontend)/styles/faculty-directory.css` | 134 | 389 | 3,968 |
+| `src/app/(frontend)/styles/faculty-preferences.css` | 657 | 1,270 | 12,899 |
+| `src/app/(frontend)/styles/guidelines-modal.css` | 230 | 625 | 5,956 |
+| `src/app/(frontend)/styles/modal-positioning.css` | 183 | 519 | 5,091 |
+| `src/app/(frontend)/styles/motion-interactions.css` | 338 | 660 | 8,974 |
+| `src/app/(frontend)/styles/my-preferences.css` | 632 | 1,487 | 14,397 |
+| `src/app/(frontend)/styles/platform-responsive.css` | 413 | 927 | 9,690 |
+| `src/app/(frontend)/styles/portal-shell.css` | 721 | 1,574 | 15,664 |
+| `src/app/(frontend)/styles/select.css` | 128 | 284 | 2,708 |
+| `src/app/(frontend)/styles/student-profile.css` | 221 | 410 | 4,500 |
+| `src/app/(frontend)/styles/subject-selection.css` | 717 | 1,448 | 14,952 |
+| `src/lib/academic.js` | 565 | 2,642 | 24,526 |
+| `src/lib/db.js` | 66 | 293 | 2,437 |
+| `src/lib/make-custom-code.jsx` | 79 | 208 | 2,014 |
+| `src/lib/make-site-settings.js` | 7 | 19 | 210 |
+| `src/lib/optionSheetRules.json` | 756 | 1,531 | 19,622 |
+| `src/lib/passwords.js` | 92 | 587 | 4,729 |
+| `src/lib/portal-auth.js` | 65 | 318 | 2,598 |
+| `src/lib/rate-limit.js` | 72 | 495 | 3,282 |
+| `src/lib/records.js` | 335 | 1,633 | 14,150 |
+| `src/portal/app/App.jsx` | 30 | 69 | 667 |
+| `src/portal/app/routes.jsx` | 228 | 785 | 8,921 |
+| `src/portal/components/academic/PreferenceSelect.jsx` | 96 | 318 | 3,556 |
+| `src/portal/components/academic/RegistrationGuidelinesModal.jsx` | 132 | 391 | 5,223 |
+| `src/portal/components/common/Brand.jsx` | 22 | 54 | 598 |
+| `src/portal/components/common/OverlayPortal.jsx` | 81 | 254 | 2,332 |
+| `src/portal/components/common/PageHeading.jsx` | 12 | 33 | 412 |
+| `src/portal/components/common/PasswordInput.jsx` | 37 | 106 | 1,112 |
+| `src/portal/components/common/PasswordRules.jsx` | 17 | 66 | 567 |
+| `src/portal/components/common/PasswordSupportModal.jsx` | 98 | 322 | 4,262 |
+| `src/portal/components/common/Select.jsx` | 183 | 871 | 7,793 |
+| `src/portal/components/common/logoBase64.js` | 1 | 5 | 63,298 |
+| `src/portal/components/layout/PortalFooter.jsx` | 13 | 48 | 431 |
+| `src/portal/components/layout/PortalShell.jsx` | 112 | 338 | 3,905 |
+| `src/portal/context/AuthContext.jsx` | 84 | 318 | 3,091 |
+| `src/portal/hooks/useAuth.js` | 8 | 33 | 259 |
+| `src/portal/hooks/useAutoClear.js` | 11 | 53 | 399 |
+| `src/portal/hooks/useFaculty.js` | 6 | 26 | 247 |
+| `src/portal/pages/AcademicOverview.jsx` | 184 | 641 | 8,283 |
+| `src/portal/pages/Admin.jsx` | 481 | 1,331 | 15,913 |
+| `src/portal/pages/ClusterSelection.jsx` | 142 | 449 | 5,483 |
+| `src/portal/pages/Developer.jsx` | 157 | 1,242 | 10,859 |
+| `src/portal/pages/FacultyDirectory.jsx` | 502 | 1,642 | 19,653 |
+| `src/portal/pages/FacultyPreferences.jsx` | 727 | 2,301 | 32,699 |
+| `src/portal/pages/Login.jsx` | 132 | 390 | 4,947 |
+| `src/portal/pages/MyPreferences.jsx` | 394 | 1,307 | 16,141 |
+| `src/portal/pages/MyProfile.jsx` | 482 | 1,333 | 19,163 |
+| `src/portal/pages/SubjectSelection.jsx` | 576 | 1,544 | 21,636 |
+| `src/portal/pages/admin/AdminPresence.jsx` | 34 | 130 | 1,390 |
+| `src/portal/pages/admin/AdminProfilePage.jsx` | 444 | 997 | 15,514 |
+| `src/portal/pages/admin/AdminsPage.jsx` | 68 | 207 | 3,074 |
+| `src/portal/pages/admin/BucketsPage.jsx` | 453 | 1,104 | 16,520 |
+| `src/portal/pages/admin/BulkDataPanel.jsx` | 175 | 749 | 8,249 |
+| `src/portal/pages/admin/CoursesPage.jsx` | 510 | 1,277 | 19,211 |
+| `src/portal/pages/admin/DashboardPage.jsx` | 255 | 760 | 10,088 |
+| `src/portal/pages/admin/FacultyPage.jsx` | 599 | 1,580 | 22,073 |
+| `src/portal/pages/admin/RecordModal.jsx` | 162 | 513 | 6,541 |
+| `src/portal/pages/admin/ResetPasswordPage.jsx` | 299 | 747 | 10,878 |
+| `src/portal/pages/admin/StudentLoginDialog.jsx` | 134 | 491 | 5,876 |
+| `src/portal/pages/admin/StudentsPage.jsx` | 709 | 1,797 | 26,786 |
+| `src/portal/pages/admin/adminConfig.js` | 126 | 505 | 4,672 |
+| `src/portal/pages/admin/bulkExport.js` | 111 | 624 | 5,696 |
+| `src/portal/pages/admin/bulkImport.js` | 107 | 705 | 5,386 |
+| `src/portal/services/academicData.js` | 208 | 1,022 | 8,711 |
+| `src/portal/services/facultyService.js` | 6 | 33 | 277 |
+| `src/portal/services/registrationService.js` | 140 | 688 | 5,133 |
+| `src/portal/services/request.js` | 15 | 95 | 648 |
+| `src/portal/services/studentData.js` | 32 | 131 | 1,043 |
+| `src/portal/utils/routes.js` | 67 | 194 | 2,394 |
+| `src/portal/utils/validation.js` | 103 | 476 | 3,780 |
+| `tests/e2e.test.mjs` | 891 | 6,118 | 59,456 |
+| `tests/engine.test.mjs` | 33 | 180 | 1,910 |
+| `tests/fixtures/engine-snapshot.json` | 16,418 | 33,344 | 372,634 |
+| `tests/index.js` | 15 | 126 | 847 |
+| `tests/support/engine-seed.mjs` | 105 | 601 | 5,497 |
+| `tests/support/harness.mjs` | 68 | 377 | 3,053 |
+| `tests/support/hooks.mjs` | 23 | 140 | 1,260 |
+| `tests/support/mock-headers.mjs` | 11 | 59 | 412 |
+| `tests/support/mock-server.mjs` | 4 | 30 | 183 |
+| `tests/support/register.mjs` | 2 | 8 | 80 |
+| `tsconfig.json` | 35 | 58 | 691 |
+| `public/assets/klef-logo.png` | image | – | 47,429 bytes |
+| `public/favicon.ico` | image | – | 404,148 bytes |
+| `public/favicon.png` | image | – | 404,148 bytes |
+| `public/klef-official-logo.png` | image | – | 47,429 bytes |
+
+</details>
+
+<!-- counts:end -->
+
+## People
+
+Designed and developed by **G. Bhaanu Sai** ([@BhaanuG](https://github.com/BhaanuG)).
+
+Released under the [MIT License](docs/LICENSE). The KL University and CSE-2 names and logos belong to the university and are not covered by it.

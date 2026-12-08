@@ -1,6 +1,10 @@
 import { useEffect } from "react";
 import { Save, X, PlusCircle, Edit3 } from "lucide-react";
 import OverlayPortal from "../../components/common/OverlayPortal";
+import Select from "../../components/common/Select";
+
+// Records are keyed by this field, so it is fixed once created.
+const idFieldByPage = { Students: "username", Buckets: "code", Courses: "courseCode", Admins: "username" };
 
 export default function RecordModal({
   editing,
@@ -12,7 +16,10 @@ export default function RecordModal({
   buckets,
   onSave,
   onClose,
+  error,
+  saving,
 }) {
+  const idField = idFieldByPage[active];
   useEffect(() => {
     const handleKeyDown = (e) => {
       if (e.key === "Escape") {
@@ -62,7 +69,7 @@ export default function RecordModal({
                   </span>
 
                   {type === "select" || type === "bucket" ? (
-                    <select
+                    <Select
                       required={required}
                       disabled={readOnly}
                       value={form[key] || ""}
@@ -77,7 +84,7 @@ export default function RecordModal({
                           {text}
                         </option>
                       ))}
-                    </select>
+                    </Select>
                   ) : type === "multiselect" ? (
                     <div className="admin-check-row">
                       {options.map((option) => (
@@ -113,8 +120,8 @@ export default function RecordModal({
                     <input
                       type={type}
                       required={required}
-                      disabled={readOnly}
-                      value={form[key] || ""}
+                      disabled={readOnly || (!isNew && key === idField)}
+                      value={form[key] ?? ""}
                       maxLength={key === "username" ? 10 : undefined}
                       onChange={(e) => {
                         const value = key === "username" ? e.target.value.replace(/\D/g, "") : e.target.value;
@@ -132,16 +139,18 @@ export default function RecordModal({
 
             {active === "Students" && (
               <p className="admin-form-note" style={{ margin: 0 }}>
-                Default password corresponds to the student’s Date of Birth (YYYY-MM-DD). University email is automatically generated from the 10-digit Student ID.
+                A new student’s first password is their mobile number, which they can change in My Profile. If you change the number, the password changes with it, unless the student chose their own. University email is automatically generated from the 10-digit Student ID.
               </p>
             )}
           </div>
+
+          {error && <p className="form-error" role="alert" style={{ margin: "0 24px 12px" }}>{error}</p>}
 
           <footer className="clean-popup-footer">
             <button type="button" className="clean-popup-btn-dismiss" onClick={onClose}>
               Cancel
             </button>
-            <button className="clean-popup-btn-action" type="submit">
+            <button className="clean-popup-btn-action" type="submit" disabled={saving}>
               <Save size={15} />
               <span>Save Record</span>
             </button>
